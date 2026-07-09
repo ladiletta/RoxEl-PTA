@@ -1,0 +1,46 @@
+# Node
+node_modules/
+dist/
+.vite/
+
+# Python
+venv/
+__pycache__/
+*.pyc
+*.pyo
+.env
+*.env.local
+
+# Secrets & credentials
+credentials.json
+token.json
+*.pem
+*.key
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Editor
+.vscode/settings.json
+.idea/
+*.swp
+*.swo
+
+# Logs
+*.log
+npm-debug.log*
+
+# Local docs (sync'd to Drive; don't double-commit large files)
+docs/uploads/
+
+# Claude Code local settings
+.claude/
+
+# Source documents & working data (sensitive: budget PDFs, tax cert, minutes)
+archive/
+data/
+
+# Generated screenshots (regenerate with tools/screenshot.py)
+screenshots/

@@ -1,0 +1,10 @@
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+# Client-side (svelte-routing) SPA — every path must resolve to index.html
+# so deep links like /exec/budget or /calendar work on direct load/refresh.
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
