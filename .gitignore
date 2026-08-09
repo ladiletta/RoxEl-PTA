@@ -45,3 +45,9 @@ data/
 
 # Generated screenshots (regenerate with tools/screenshot.py)
 screenshots/
+
+# Local Netlify folder + the Deno lockfile its edge-functions bootstrap
+# writes to the repo root the first time `netlify dev` runs — neither is
+# meaningful to commit, both regenerate locally.
+.netlify
+deno.lock

@@ -1,0 +1,9 @@
+# Defense in depth: each function lives in its own subdirectory
+# (netlify/functions/<name>/<name>.js) specifically so a sibling test file
+# is just a supporting module in that function's bundle, not a second
+# top-level function Netlify tries (and fails) to deploy on its own. This
+# glob is a backstop in case a future function's test ever ends up loose at
+# the top level instead. Vitest still picks up every *.test.js via
+# vite.config.js's own include glob regardless of this file.
+netlify/functions/*.test.js
+netlify/functions/**/*.test.js

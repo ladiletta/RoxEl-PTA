@@ -18,10 +18,10 @@ export default defineConfig({
     open: true,
   },
   // Vitest reuses this config (plugins + the $lib/$routes aliases above).
-  // Pure-logic tests only for now — src/lib/*.test.js — so no DOM environment
-  // is needed. See README → Testing.
+  // Pure-logic tests only for now — src/lib/*.test.js and the Netlify
+  // Function's own test — so no DOM environment is needed. See README → Testing.
   test: {
     environment: 'node',
-    include: ['src/**/*.test.js'],
+    include: ['src/**/*.test.js', 'netlify/**/*.test.js'],
   },
 })

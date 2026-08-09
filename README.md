@@ -20,7 +20,7 @@ This is one Vite build serving two audiences at different paths — see [Routing
 | Audience | Families, prospective volunteers | Board members |
 | Content | Home, Calendar, Volunteer, Pay Dues, About, Contact/Help | Dashboard, Projects, Events, Documents, Budget, Members, Ops Guide |
 | Data | Same `stores.js` + live Google Calendar sync, read-only presentation | Full CRUD (localStorage) |
-| Access | Linked from nowhere *but* public — no auth exists anywhere in this app | Not linked from public nav; `robots.txt` + `noindex` keep it out of search engines. **This is obscurity, not security** — see [What Actually Ships](#what-actually-ships) below. Don't put anything in `/exec` you wouldn't want a guessed URL to expose. |
+| Access | Linked from nowhere *but* public — no auth exists anywhere in this app | **Real Google Sign-In**, verified server-side by a Netlify Function restricted to the PTA's allow-listed Google account(s) — see [Part E](#part-e--google-sign-in-for-exec-browser--netlify-function-20-min-one-time). Falls back to the old `robots.txt` + `noindex` obscurity-only behavior (plus a visible on-page notice) until Part E's one-time setup is done, so nobody is silently locked out mid-rollout. Even signed in, don't put anything in `/exec` you wouldn't want a guessed URL to expose — see [What Actually Ships](#what-actually-ships) for why. |
 | Brand | CHUH Tigers black/gold + navy accent (see [Design System](#design-system)) | Same shell/brand; internal data-viz badge colors (category/status pills) are intentionally left as the original Atlassian-style palette for scanability |
 
 **DRY by design:** both sides pull from the same `src/lib/stores.js` (projects, events, members, committees, budget) and the same `src/lib/gcal.js` live Calendar sync — there is one source of truth, just two presentations. Shared UI lives in `src/lib/components/` (`Sidebar.svelte`, `EventCard.svelte`) and shared logic in `src/lib/events.js` / `src/lib/members.js`.
@@ -38,7 +38,7 @@ This is inherent to a static site with no backend: the browser must receive what
 - **Treat `stores.js` as public.** Anything genuinely private belongs in a third-party platform (Google Drive, Sheets), not in this repo.
 - **`VITE_`-prefixed env vars are compiled into the bundle** and are public by definition. That's fine for the Calendar API key (public calendar, read-only) — but restrict that key by HTTP referrer in Google Cloud Console so it can't be lifted and spent against the PTA's quota. Never put a write-scoped or billable secret behind a `VITE_` name; that's what [Pattern 4](#pattern-4--netlify-function-the-escape-hatch) is for.
 
-Real access control requires server-side verification — see the `/exec` merge item in [Possible Future Enhancements](#possible-future-enhancements).
+Real access control requires server-side verification — that's what gates `/exec` itself now ([Part E](#part-e--google-sign-in-for-exec-browser--netlify-function-20-min-one-time)), but it doesn't change the paragraph above: everything in the bundle, `/exec`'s included, still ships to every visitor.
 
 ---
 
@@ -70,7 +70,7 @@ That makes a narrow, deliberate set of things available that a pure static site 
 | Netlify primitive | What it unlocks here | Status |
 |---|---|---|
 | **Netlify Functions** | A place to keep a secret. An API key that must never ship in a browser bundle (Brevo, any write-scoped Google call) can live in a function's env vars instead — which is what currently forces email to be Python-tool-only | Not built — see [Possible Future Enhancements](#possible-future-enhancements) |
-| **Netlify Functions + Identity** | **Real** auth for `/exec`, instead of the current obscurity. A function can verify a Google ID token server-side; a browser cookie alone can't | Not built — this is what unblocks the `/exec` merge |
+| **Netlify Functions + Identity** | **Real** auth for `/exec`. A function verifies a Google ID token server-side; a browser cookie alone can't | ✅ In use — `netlify/functions/verify-exec-access/verify-exec-access.js`, see [Part E](#part-e--google-sign-in-for-exec-browser--netlify-function-20-min-one-time) |
 | **Netlify Forms** | A working contact form on a static page, with no backend — and, crucially, with **no email address in the bundle to scrape** | ✅ In use — `src/lib/components/ContactForm.svelte`. See [Protecting Emails and Privacy](#protecting-emails-and-privacy) |
 
 **The line, and it is a hard one:** a function may act as a **credential broker or verifier** — it holds a secret, checks a token, proxies a call. It may **never be a datastore**. In particular **Netlify Blobs is out of bounds**: it is a database wearing a different hat, and adopting it would quietly reintroduce exactly the state-you-must-maintain problem this whole policy exists to avoid. Data belongs in the SaaS platform that owns it.
@@ -85,7 +85,7 @@ This makes the hub portable across board turnover (next year's board can't manag
 
 - Google Calendar sync, Drive integration, and any future Sheets/Forms integration → PTA account, not personal
 - Setup instructions in this README are written as "signed in as the PTA Gmail" for this reason — keep new instructions consistent
-- If a future login/auth feature is ever built (see [Possible Future Enhancements](#possible-future-enhancements)), it should also be gated to the PTA's Google account/domain, not an individual's
+- `/exec`'s sign-in gate ([Part E](#part-e--google-sign-in-for-exec-browser--netlify-function-20-min-one-time)) follows the same rule: `EXEC_ALLOWED_GOOGLE_DOMAIN`/`EXEC_ALLOWED_GOOGLE_EMAILS` name the PTA's own account(s), not any one officer's, so the allow-list survives board handoff without editing code
 
 ### Need → Free Tool Map
 
@@ -134,11 +134,11 @@ A Google Form collects responses that auto-populate a Google Sheet. A Python too
 **Read/write variant — `tools/vendor_contacts.py`:** the same "Sheet as lightweight database" idea, but the board edits records through the tool (or by hand in the Sheet) instead of a Form populating it one-way. This is the one deliberate exception to every other tool here being read-only — see [Part D](#part-d--vendor-contacts-write-access-5-min-one-time). Reach for this shape only when the data genuinely needs editing after the fact, not for anything Pattern 1's link-and-export already covers.
 
 #### Pattern 4 — Netlify Function (the escape hatch)
-When something genuinely cannot work client-side — a secret that must not ship in the bundle, or a token that must be verified rather than trusted — a small Netlify Function may broker it. Nothing here uses this yet; it exists so that "we need a backend" never becomes the reason a good idea dies.
+When something genuinely cannot work client-side — a secret that must not ship in the bundle, or a token that must be verified rather than trusted — a small Netlify Function may broker it. Its first (and so far only) use is `netlify/functions/verify-exec-access/verify-exec-access.js` ([Part E](#part-e--google-sign-in-for-exec-browser--netlify-function-20-min-one-time)) — stateless, one job, no data storage, per the rules above.
 
 Rules: stateless only, one narrow job per function, secrets in Netlify env vars (never in the repo), and **no data storage** (see the hard line in [What Netlify Already Gives Us](#what-netlify-already-gives-us-and-why-its-in-bounds)). Prefer Patterns 1–3 whenever they can do the job.
 
-*Candidate uses: verifying a Google sign-in for `/exec`; proxying a Brevo send so the API key stays server-side.*
+*In use: verifying a Google sign-in for `/exec` ([Part E](#part-e--google-sign-in-for-exec-browser--netlify-function-20-min-one-time)). Candidate for later: proxying a Brevo send so the API key stays server-side.*
 
 ### Decision Tree for New Features
 
@@ -171,6 +171,8 @@ Does this need require storing user data persistently?
 ```
 
 ### Adding a New API Integration
+
+This checklist is for Patterns 1–3 (a Python tool). For a Pattern 4 Netlify Function instead, `netlify/functions/verify-exec-access/verify-exec-access.js` and [Part E](#part-e--google-sign-in-for-exec-browser--netlify-function-20-min-one-time) are the template to follow — same spirit (env vars documented, credentials never committed), different mechanics (Node, deployed with the site, registered in `netlify.toml`'s `[functions]` block instead of `tools/pta.py`).
 
 1. Add credentials to `.env` (never hardcode; never commit)
 2. Add the env var name and purpose to the [Environment Variables](#environment-variables) table below
@@ -485,10 +487,10 @@ the gate before pushing.
 
 | Suite | Covers | Lives in |
 |---|---|---|
-| **Vitest** | Pure logic in `src/lib/` — event merging and date math, member grouping, Google Calendar mapping, calendar subscribe URLs, Drive file mapping/merging, route-manifest integrity | `src/lib/*.test.js` |
+| **Vitest** | Pure logic in `src/lib/` — event merging and date math, member grouping, Google Calendar mapping, calendar subscribe URLs, Drive file mapping/merging, route-manifest integrity, `/exec` sign-in (`execAuth.js`) — plus the `verify-exec-access` Netlify Function's allow/deny logic and HTTP handler, with `OAuth2Client` mocked | `src/lib/*.test.js`, `netlify/**/*.test.js` |
 | **pytest** | The shared tool layer (`tools/lib/`), PDF extraction, the privacy audit, the QR card, the mascot geometry and social image, the vendor-watch scheduler, and the `blam` natural-language command resolver | `tools/tests/` |
 
-Currently 118 Vitest + 179 pytest tests, running in about 14 seconds together.
+Currently 144 Vitest + 179 pytest tests, running in about 14 seconds together.
 
 **What's worth testing here.** These are the places where being wrong is quiet
 rather than loud — a Google all-day event that renders as a two-day range, a
@@ -506,6 +508,8 @@ preview server binds IPv6-only `::1` on some machines — so it reported
 `port_is_open()` in `tools/screenshot.py` now resolves and tries every address
 `localhost` maps to, and `tools/tests/test_screenshot.py` pins an IPv6-only
 listener as the regression case.
+
+**Testing a Netlify Function is two layers, not one.** `netlify/functions/verify-exec-access/verify-exec-access.test.js` covers the logic (`isAuthorized`, every status code) with `google-auth-library` mocked — that's what `npm run test`/`blam test` runs, same as everything else. It does *not* prove the real esbuild bundle actually boots on Netlify's runtime. For that, `npm run dev:functions` (`netlify dev`) serves the real, unmocked function, and a `curl -X POST http://localhost:8888/.netlify/functions/verify-exec-access -d '{"credential":"x"}'` against it is the check that the dependency actually loads — worth re-running after any change to that function or its dependencies, not just after touching the test file.
 
 ```bash
 blam test                       # everything
@@ -598,6 +602,8 @@ cp .env.example .env
 npm run dev        # → http://localhost:5173
 ```
 
+Plain `npm run dev` (Vite only) has no server to answer `/exec`'s sign-in check — use `npm run dev:functions` instead (runs `netlify dev`, installed as a dev dependency) whenever you're touching `execAuth.js`, `ExecSignIn.svelte`, or the Netlify Function itself; see [Part E](#part-e--google-sign-in-for-exec-browser--netlify-function-20-min-one-time).
+
 ---
 
 ## Publishing to Netlify
@@ -612,6 +618,8 @@ redirect every client-routed path needs — see [Routing Architecture](#routing-
 3. Drag the `dist/` folder onto the page
 4. You get a URL like `https://random-name.netlify.app` — rename it in Project configuration → General → Site details
 5. To update: rebuild and drag again
+
+> **This option does not deploy the Netlify Function** — dragging `dist/` only ships what Vite built, and `netlify/functions/` lives outside it. `/exec` will show the "sign-in isn't set up" fallback (see [Part E](#part-e--google-sign-in-for-exec-browser--netlify-function-20-min-one-time)) on a drag-and-drop deploy no matter how `.env` is set. Use Option B for real sign-in.
 
 ### Option B: GitHub auto-deploy (recommended — this repo is set up for it)
 
@@ -727,6 +735,26 @@ Only needed for [Vendor Contacts](#-vendor-contacts--a-sheet-as-a-bootstrap-vend
 
 > **Why write access is the exception, not the norm:** every other Google-backed tool here is deliberately read-only (`DEFAULT_SCOPES` in `tools/lib/google.py`) — these tools report on PTA data, they don't rewrite it. Vendor Contacts is the one place that principle is relaxed, because the whole point is a small store the board can edit. If you're building a new tool and reaching for `SPREADSHEET_WRITE_SCOPES`, ask first whether it actually needs to write, or whether `sheets_pull.py` already covers it.
 
+### Part E — Google Sign-In for `/exec`, browser + Netlify Function (~20 min, one time)
+
+The real access-control unlock for `/exec` (see [Public Site vs. `/exec`](#public-site-vs-exec)): a Google Sign-In button in the browser, verified server-side by the repo's one Netlify Function (`netlify/functions/verify-exec-access/verify-exec-access.js`, [Pattern 4](#pattern-4--netlify-function-the-escape-hatch)) — replacing the old `robots.txt`/`noindex`-only gate, which was explicitly documented as obscurity, not security. **This is a separate, second OAuth client from Part C's** — that one is a Desktop app client for Python tools; this one must be a **Web application** client, or Google Identity Services won't run in the browser.
+
+1. **Create the client:** [console.cloud.google.com/auth/clients](https://console.cloud.google.com/auth/clients) → Create Client → Application type: **Web application**. The Branding/Audience setup from Part C lives at the project level and is shared across clients — you don't need to redo it.
+2. **Authorized JavaScript origins** → add your Netlify domain, plus for local testing: `http://localhost:5173` (`npm run dev`) and `http://localhost:8888` (`npm run dev:functions`, i.e. `netlify dev` — the only way to exercise the Function locally; plain `npm run dev` has no server to answer the Function's route, so sign-in will silently fail under it). **No redirect URI is needed** — unlike Part C, Google Identity Services never redirects.
+3. **Copy the Client ID.** A Web application client used this way has no secret to copy — GIS never sends one, and there's nothing to keep private about a client ID (it's meant to be public, unlike an API key).
+4. **Decide domain vs. allow-list** for who's let in: `EXEC_ALLOWED_GOOGLE_DOMAIN` checks the token's Workspace `hd` claim (the clean answer if the PTA is ever on Google Workspace); `EXEC_ALLOWED_GOOGLE_EMAILS` is a comma-separated fallback for a plain Gmail account. At least one is required. The PTA's own inbox is a plain Gmail address today ([Protecting Emails and Privacy](#protecting-emails-and-privacy)), so the email allow-list is what actually applies right now.
+5. **Add to `.env`, and in Netlify too** (the Function-only vars need Netlify specifically because the deployed Function reads them at runtime — a local-only `.env` doesn't reach it):
+   ```
+   VITE_GOOGLE_CLIENT_ID=your-web-client-id.apps.googleusercontent.com
+   EXEC_ALLOWED_GOOGLE_DOMAIN=
+   EXEC_ALLOWED_GOOGLE_EMAILS=board-member@gmail.com,another@gmail.com
+   ```
+6. **Try it locally:** `npm run dev:functions` (installs/runs `netlify dev`, which serves both the site and the Function together on `:8888`), then open `/exec` and sign in.
+
+> **Until this is done, `/exec` behaves exactly as it always has** — full access, `noindex` only — plus a visible on-page notice that real sign-in isn't set up yet. It's a rollout safeguard, not a bug: nobody using this repo before Part E is complete gets silently locked out, and nobody is misled into thinking the obscurity-only state is actually secure.
+
+> **What this does and doesn't secure:** a verified sign-in proves whoever's looking at `/exec` holds valid credentials for an allow-listed Google account — that's real, and a cookie alone could never do it. It does **not** hide `/exec`'s code or data from someone who opens dev tools: the entire bundle ships to every visitor regardless of route (see [What Actually Ships](#what-actually-ships)), because there's no server to withhold it from them. That ceiling predates this feature; Part E moves who can *reach the UI*, not what the UI itself contains.
+
 ---
 
 ## Project Structure
@@ -735,15 +763,22 @@ Only needed for [Vendor Contacts](#-vendor-contacts--a-sheet-as-a-bootstrap-vend
 PTA/
 ├── README.md                 ← You are here
 ├── blam                      ← Preflight script: test/serve/build with no AI needed — see "Using blam"
-├── netlify.toml              ← Build settings + SPA redirect (see Routing Architecture)
+├── netlify.toml              ← Build settings, [functions] dir, + SPA redirect (see Routing Architecture)
 ├── .env.example              ← Environment variable template
+├── .nvmrc                    ← Node version, read by Netlify for both the build and Functions
+├── .netlifyignore            ← Keeps a Function's *.test.js sibling from being deployed as its own function
 │
 ├── .claude/skills/run.md     ← Project skill: how to launch/build/screenshot-verify
 ├── .claude/skills/blam.md    ← Project skill: take one backlog item all the way to done
 │
+├── netlify/functions/
+│   └── verify-exec-access/   ← The one Netlify Function — verifies a Google Sign-In ID token for /exec (Part E)
+│       ├── verify-exec-access.js       ← handler + isAuthorized()
+│       └── verify-exec-access.test.js  ← sibling test, not a second function — see .netlifyignore
+│
 ├── src/
 │   ├── App.svelte            ← Thin top-level router: /exec/* → ExecShell, /* → PublicShell
-│   ├── ExecShell.svelte      ← Board hub shell (sidebar + nested Router basepath="/exec")
+│   ├── ExecShell.svelte      ← Board hub shell — real sign-in gate (execAuth.js) + sidebar + nested Router basepath="/exec"
 │   ├── PublicShell.svelte    ← Public site shell (sidebar + nested Router basepath="/")
 │   ├── main.js               ← Entry point
 │   ├── lib/
@@ -752,12 +787,14 @@ PTA/
 │   │   ├── routes.js         ← Thin accessor over routes.json (routesFor, allUrls)
 │   │   ├── stores.js         ← All data (projects, events, docs, members, committees, budget, ptaContact, officerRoles)
 │   │   ├── gcal.js           ← Google Calendar live-sync (read-only, public calendar)
+│   │   ├── execAuth.js       ← Browser side of /exec sign-in: config check, verify call, sessionStorage (Part E)
 │   │   ├── events.js         ← Shared event helpers (merge, filter, format) — used by both sides
 │   │   ├── members.js        ← Shared member helpers (grouping, avatar initials) — used by both sides
 │   │   ├── *.test.js         ← Vitest suites, next to what they test
 │   │   └── components/
 │   │       ├── ContactForm.svelte ← Netlify Forms contact form (no address anywhere)
-│   │       ├── Sidebar.svelte    ← Shared left-nav shell (brand, nav items, mobile collapse)
+│   │       ├── Sidebar.svelte    ← Shared left-nav shell (brand, nav items, mobile collapse, optional signed-in-as)
+│   │       ├── ExecSignIn.svelte ← Google Sign-In screen ExecShell renders until a session is verified
 │   │       └── EventCard.svelte  ← Shared event card (used in /exec/events and public Calendar/Home)
 │   ├── routes/
 │   │   ├── exec/              ← Board hub pages (unchanged behavior, just moved)
@@ -773,7 +810,7 @@ PTA/
 │       └── app.css            ← Brand tokens (black/gold/navy) + shared component classes
 │
 ├── static/                   ← Served as-is at the site root (Vite publicDir)
-│   └── robots.txt            ← Disallows /exec (obscurity, not security — see Public Site vs. /exec)
+│   └── robots.txt            ← Disallows /exec (a nicety alongside the real sign-in gate — see Public Site vs. /exec)
 │
 ├── tools/                    ← Python CLI scripts + screenshot.py (Playwright site verification)
 │   ├── requirements.txt
@@ -854,7 +891,8 @@ This exists because the route list used to be written out three times, so a new 
 | Styling | CSS custom properties (no preprocessor) — brand tokens in `src/styles/app.css` |
 | Data | Browser localStorage for `/exec` state; public site reads the same stores read-only (no backend required) |
 | Hosting | [Netlify](https://netlify.com) (free tier), config in `netlify.toml` |
-| Site tests | [Vitest](https://vitest.dev/) — reuses `vite.config.js`, node environment, `src/lib/*.test.js` |
+| Server-side | One [Netlify Function](https://docs.netlify.com/functions/overview/) (`netlify/functions/verify-exec-access/verify-exec-access.js`) — Node, `google-auth-library` for Google ID-token verification. See [Part E](#part-e--google-sign-in-for-exec-browser--netlify-function-20-min-one-time) |
+| Site tests | [Vitest](https://vitest.dev/) — reuses `vite.config.js`, node environment, `src/lib/*.test.js` and `netlify/**/*.test.js` |
 | Tool tests | [pytest](https://docs.pytest.org/) — `tools/tests/` |
 | Screenshots | [Playwright](https://playwright.dev/) via `tools/screenshot.py` (manages its own preview server); [Pillow](https://python-pillow.org/) for baseline diffing |
 | Python | 3.13 via Homebrew; project-local `venv/` |
@@ -891,7 +929,7 @@ To update the in-app budget display, edit the `budgetLines` array in `src/lib/st
 
 ## Environment Variables
 
-Copy `.env.example` → `.env` (never commit `.env`) — **it's the source of truth now**, with a verified setup link and step-by-step for every variable below, kept current as of 2026-08-09. Python tools read `.env` through `tools/lib/config.py`; a missing required value produces instructions, not a traceback. Vite-prefixed (`VITE_`) vars additionally need setting in **Netlify → Project configuration → Environment variables**, because they're baked into the bundle at build time — `.env` alone only covers your own machine, and a missing one there fails *silently*, not with an error.
+Copy `.env.example` → `.env` (never commit `.env`) — **it's the source of truth now**, with a verified setup link and step-by-step for every variable below, kept current as of 2026-08-09. Python tools read `.env` through `tools/lib/config.py`; a missing required value produces instructions, not a traceback. Vite-prefixed (`VITE_`) vars additionally need setting in **Netlify → Project configuration → Environment variables**, because they're baked into the bundle at build time — `.env` alone only covers your own machine, and a missing one there fails *silently*, not with an error. The two `EXEC_ALLOWED_GOOGLE_*` vars need Netlify too, for a different reason: they have no `VITE_` prefix (deliberately, so they never reach the bundle), but the deployed **Netlify Function** that reads them at request time only exists on Netlify — a local-only `.env` never reaches it.
 
 | Variable | Purpose | Set up in | Also set in Netlify? |
 |----------|---------|-----------|:---:|
@@ -903,6 +941,9 @@ Copy `.env.example` → `.env` (never commit `.env`) — **it's the source of tr
 | `GOOGLE_CLIENT_SECRET` | Desktop-app OAuth client secret | [Part C](#part-c--google-drive--sheets-python-tools-15-min-one-time) | — Python-only |
 | `GOOGLE_DRIVE_FOLDER_ID` | Reserved for a future Python tool | *(nothing reads this yet — don't confuse with the `PUBLIC_FOLDER_ID` above, a different folder with a different trust model)* | — |
 | `VENDOR_SHEET_ID` | Sheet id `vendor_contacts.py` reads/writes | [Part D](#part-d--vendor-contacts-write-access-5-min-one-time) | — Python-only |
+| `VITE_GOOGLE_CLIENT_ID` | Web-app OAuth client id for `/exec` Google Sign-In (a *separate* client from `GOOGLE_CLIENT_ID` above) | [Part E](#part-e--google-sign-in-for-exec-browser--netlify-function-20-min-one-time) | ✅ |
+| `EXEC_ALLOWED_GOOGLE_DOMAIN` | Workspace domain (`hd` claim) allowed into `/exec` | [Part E](#part-e--google-sign-in-for-exec-browser--netlify-function-20-min-one-time) | ✅ — read by the Function at runtime, not `VITE_`-prefixed |
+| `EXEC_ALLOWED_GOOGLE_EMAILS` | Comma-separated email allow-list for `/exec` (the branch that applies today, since the PTA account is plain Gmail) | [Part E](#part-e--google-sign-in-for-exec-browser--netlify-function-20-min-one-time) | ✅ — same as above |
 
 **Removed 2026-08-09:** `SMTP_HOST`/`SMTP_PORT`/`SMTP_USER`/`SMTP_PASS`. Verified via repo-wide search that no tool or page ever read them — a leftover from a pre-Brevo email design that was never built. Keeping them would have sent the next person hunting for Gmail app-password credentials that power nothing. If email-sending gets built, it's Brevo's API key behind a Netlify Function (see [Possible Future Enhancements](#possible-future-enhancements)), not SMTP.
 
@@ -930,13 +971,7 @@ Not built yet — noted here so the idea isn't lost, not because it's scheduled:
 
 - **Per-page link previews.** Every route serves `index.html`, so a texted `/calendar` link previews with the site-wide card from [Social Image](#-social-image--the-card-people-see-when-the-site-is-texted). Giving each page its own title and image needs the HTML to differ per route — either prerendering the public pages at build time, or a Netlify Edge Function rewriting the tags per path. Worth it only if the board starts sharing deep links often enough to notice.
 
-- **Merge the public site and `/exec` into one logged-in experience.** Right now they're two hard-split shells (`PublicShell.svelte` / `ExecShell.svelte`, see [Routing Architecture](#routing-architecture)) with no auth anywhere — `/exec` is just unlisted (`robots.txt` + `noindex`), not access-controlled. The goal is a single nav where board members see both once "logged in." **This needs to be real auth, not just a cookie** — a client-side cookie alone provides no actual security, no stronger than the current obscurity.
-
-  The unlock is a **Netlify Function** ([Pattern 4](#pattern-4--netlify-function-the-escape-hatch)): a browser can obtain a Google ID token, but only something server-side can *verify* it. That's a few lines in a function, holding no state and storing nothing. Options, in order of preference:
-  - Google Sign-In (Google Identity Services) + a verifier function, restricted to the PTA's account/domain
-  - Netlify Identity (free tier), which brings its own hosted login
-
-  Per [Whose Account? The PTA's, Not an Individual's](#whose-account-the-ptas-not-an-individuals), any real auth here should be tied to the PTA's own Google account/domain, not to any one officer, so it survives board handoff.
+- **Give board members a single logged-in nav instead of two hard-split shells.** The auth half of this is done: `/exec` is now gated by real Google Sign-In, verified server-side by a Netlify Function restricted to the PTA's allow-listed Google account(s) (see [Part E](#part-e--google-sign-in-for-exec-browser--netlify-function-20-min-one-time)) — not the old obscurity-only `noindex` gate. What's left is UI unification: `PublicShell.svelte`/`ExecShell.svelte` (see [Routing Architecture](#routing-architecture)) are still two separate shells with two separate `Router`s, so a signed-in board member still has to navigate to `/exec` directly rather than seeing both public and board content in one merged nav. That's the only remaining piece of this item.
 
 - **Send email from the hub, via a Netlify Function.** Brevo's API key can never ship in a browser bundle, which is exactly why email is Python-tool-only today. A function holding the key server-side would let a "send the newsletter" button exist. Needs the PTA to create a Brevo account first.
 
@@ -1005,7 +1040,7 @@ It found three things on its first run that manual review had missed. Two were h
 
 Note what the decision does and doesn't cover. It's about the *address*. There's a separate, operational reason a **secondary calendar** (opaque id `c_…@group.calendar.google.com`) is still worth ten minutes: the site publishes whatever calendar that id names, so if it's the account's *default* calendar, anything anyone ever drops on it — a dentist appointment, a personal reminder — is published to the public site. A dedicated calendar means only things deliberately put there are public. That's a housekeeping argument, not a privacy-of-address one, and it isn't blocking anything.
 
-**Anything genuinely private needs real access control**, which needs server-side verification — see the `/exec` auth item in [Possible Future Enhancements](#possible-future-enhancements).
+**Anything genuinely private needs real access control**, which needs server-side verification — that's what [Part E](#part-e--google-sign-in-for-exec-browser--netlify-function-20-min-one-time) now gives `/exec` itself. It's still not a reason to relax what goes in `stores.js`: the bundle ships to every visitor regardless of who's signed in (see [What Actually Ships](#what-actually-ships)).
 
 ---
 
@@ -1022,7 +1057,7 @@ Note what the decision does and doesn't cover. It's about the *address*. There's
 | A free tier changes, or a service is swapped | [Appendix: Technical Alternatives](#appendix-technical-alternatives-vendor-watch) — write the case up, then bump its `last-reviewed` marker |
 | Anything touches contact details or `stores.js` | Run `blam privacy`. If it fails, fix the source — allowlist only with a written reason ([Protecting Emails and Privacy](#protecting-emails-and-privacy)) |
 | A new third-party service is adopted | [Integration Policy — Need → Free Tool Map](#need--free-tool-map) |
-| A new `.env` variable is required | [Environment Variables](#environment-variables) and `.env.example` (which now carries the verified setup steps) — **and add it in Netlify → Project configuration → Environment variables** if it's `VITE_`-prefixed, or the deployed build silently ships without it |
+| A new `.env` variable is required | [Environment Variables](#environment-variables) and `.env.example` (which now carries the verified setup steps) — **and add it in Netlify → Project configuration → Environment variables** if it's `VITE_`-prefixed (or the deployed build silently ships without it) **or if a Netlify Function reads it** (or the deployed function silently 500s — a local-only `.env` never reaches it either) |
 | Branding, the site name, or the mascot changes | Run `blam tools og` and commit `static/og-image.png` ([Social Image](#-social-image--the-card-people-see-when-the-site-is-texted)) · mascot geometry lives in `tools/lib/mascot.py` |
 | Deployment or hosting changes | [Publishing to Netlify](#publishing-to-netlify) |
 | Architecture decisions are made | [Integration Policy](#integration-policy--no-new-infrastructure-rule) · [Tech Stack](#tech-stack) |
@@ -1034,8 +1069,8 @@ Note what the decision does and doesn't cover. It's about the *address*. There's
 
 **Standing rule for Claude:** After completing any task that adds a tool, page, integration, or policy, check whether the README needs updating and do it in the same response. Do not leave the README stale.
 
-**Length budget:** Keep this file under ~2000 lines (`wc -l README.md`). It's ~1040 lines as of this update. If a change would push it over, trim first — tighten prose, drop redundant examples, or move deep one-time-setup detail into a linked file under `docs/` with a short pointer left here — rather than let it grow unbounded. Every `blam` session checks this as its last step (see `.claude/skills/blam.md`).
+**Length budget:** Keep this file under ~2000 lines (`wc -l README.md`). It's ~1075 lines as of this update. If a change would push it over, trim first — tighten prose, drop redundant examples, or move deep one-time-setup detail into a linked file under `docs/` with a short pointer left here — rather than let it grow unbounded. Every `blam` session checks this as its last step (see `.claude/skills/blam.md`).
 
 ---
 
-*Last updated: August 2026 (blam 3 — baseline visual-regression diffing for `blam shots`: `--update-baseline`/`--no-diff`/`--diff-threshold`, per-page diff images and contact-sheet badges, Pillow added as a direct dependency; stale "officer personal emails in the bundle" row removed from Before Real Launch, since resolved; blam 2 — calendar subscribe links on `/calendar`, `blam tools qr` printable QR card with the tiger mascot, `blam tools og` + link-preview meta tags, shared mascot geometry, percent-decoding fix in `blam privacy`; board decision to publish the PTA inbox, and `roxelpta.org` confirmed unregistered; Google Drive public-folder sync on the Documents page, `.env.example` rewritten with verified setup steps for every variable, dead `SMTP_*` vars removed, `blam shots`' IPv6 readiness-check bug fixed) · Roxboro Elementary PTA, Cleveland Heights, OH · EIN 34-6559674*
+*Last updated: August 2026 (blam 4 — real Google Sign-In auth-gating for `/exec`: the repo's first Netlify Function (`netlify/functions/verify-exec-access/verify-exec-access.js`, Pattern 4) verifies a Google ID token server-side and checks it against an allow-listed domain/email list; `src/lib/execAuth.js` + `ExecSignIn.svelte` on the browser side; `ExecShell.svelte` gates on three states (unconfigured/signin/authed) and falls back to today's exact obscurity-only behavior, plus a visible notice, until the one-time Google Cloud Console setup ([Part E](#part-e--google-sign-in-for-exec-browser--netlify-function-20-min-one-time)) is done; `Sidebar.svelte` gained optional signed-in-as/sign-out display; new deps `google-auth-library` + `netlify-cli`, new `.nvmrc`/`.netlifyignore`; nav unification (the other half of the old "merge public/exec" item) intentionally left for a later session; blam 3 — baseline visual-regression diffing for `blam shots`: `--update-baseline`/`--no-diff`/`--diff-threshold`, per-page diff images and contact-sheet badges, Pillow added as a direct dependency; stale "officer personal emails in the bundle" row removed from Before Real Launch, since resolved; blam 2 — calendar subscribe links on `/calendar`, `blam tools qr` printable QR card with the tiger mascot, `blam tools og` + link-preview meta tags, shared mascot geometry, percent-decoding fix in `blam privacy`; board decision to publish the PTA inbox, and `roxelpta.org` confirmed unregistered; Google Drive public-folder sync on the Documents page, `.env.example` rewritten with verified setup steps for every variable, dead `SMTP_*` vars removed, `blam shots`' IPv6 readiness-check bug fixed) · Roxboro Elementary PTA, Cleveland Heights, OH · EIN 34-6559674*

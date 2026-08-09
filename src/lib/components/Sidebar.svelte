@@ -13,6 +13,11 @@
   export let quickLinks = []    // [{ href, label, svgPath }]
   export let footerText = ''
   export let mascot = '🐯'
+  // Set by ExecShell.svelte once real sign-in is configured and verified
+  // (see src/lib/execAuth.js) — no-ops here otherwise, so PublicShell (which
+  // never passes these) renders exactly as before.
+  export let signedInAs = ''
+  export let onSignOut = null
 
   let mobileOpen = false
 
@@ -74,6 +79,15 @@
           <span>{ql.label}</span>
         </a>
       {/each}
+    </div>
+  {/if}
+
+  {#if signedInAs}
+    <div class="sidebar-account">
+      <span class="sidebar-account-email" title={signedInAs}>Signed in as {signedInAs}</span>
+      {#if onSignOut}
+        <button type="button" class="sidebar-signout" on:click={onSignOut}>Sign out</button>
+      {/if}
     </div>
   {/if}
 
@@ -175,6 +189,36 @@
   }
 
   .sidebar-divider { height: 1px; background: var(--sidebar-border); margin: .6rem .75rem; }
+
+  .sidebar-account {
+    margin-top: auto;
+    padding: .75rem .9rem 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .5rem;
+    border-top: 1px solid var(--sidebar-border);
+    padding-top: .75rem;
+  }
+  .sidebar-account-email {
+    font-size: .7rem;
+    color: var(--sidebar-text);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .sidebar-signout {
+    flex-shrink: 0;
+    background: none;
+    border: 1px solid var(--sidebar-border);
+    border-radius: 6px;
+    color: var(--sidebar-text-hi);
+    font-size: .68rem;
+    font-weight: 600;
+    padding: .25rem .5rem;
+    cursor: pointer;
+  }
+  .sidebar-signout:hover { background: var(--sidebar-hover); }
 
   .sidebar-footer {
     margin-top: auto;

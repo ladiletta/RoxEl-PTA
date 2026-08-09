@@ -2,8 +2,25 @@
   command = "npm run build"
   publish = "dist"
 
+# The one stateless Netlify Function this project uses — verifies a Google
+# Sign-In ID token for /exec (Pattern 4, README → Integration Policy). See
+# README → Part E and netlify/functions/verify-exec-access/verify-exec-access.js.
+[functions]
+  directory = "netlify/functions"
+  node_bundler = "esbuild"
+
+# Netlify auto-detects both a plain-Vite and a Svelte dev command here and
+# asks interactively which to use — pin it so `netlify dev` (npm run
+# dev:functions) just works, including in non-interactive shells.
+[dev]
+  command = "npm run dev"
+  targetPort = 5173
+  port = 8888
+
 # Client-side (svelte-routing) SPA — every path must resolve to index.html
 # so deep links like /exec/budget or /calendar work on direct load/refresh.
+# Netlify resolves /.netlify/functions/* ahead of this catch-all, so the
+# verify-exec-access function doesn't need a redirect exception here.
 [[redirects]]
   from = "/*"
   to = "/index.html"

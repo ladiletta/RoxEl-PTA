@@ -423,6 +423,7 @@
             ['Google Forms', 'Sign-up forms (clubs, events)', 'PTA Google account'],
             ['Scholastic Book Fairs', 'Book fair registration', 'scholastic.com/bookfairs — new registration each year'],
             ['This Hub (GitHub + Netlify)', 'Ops hub source code and hosting', 'See Deploy section below'],
+            ['This Hub — Board Sign-In', 'Google sign-in required to view /exec', 'Sign in with your Google account when prompted; admin setup is README → Part E'],
           ] as [sys, purpose, where]}
             <tr><td><strong>{sys}</strong></td><td>{purpose}</td><td>{where}</td></tr>
           {/each}
