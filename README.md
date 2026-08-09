@@ -367,7 +367,7 @@ blam tools qr --format svg --out data/flyer.svg
 
 # Plain code, no mascot · or point it at something else entirely
 blam tools qr --no-logo
-blam tools qr --url https://roxel-pta.netlify.app
+blam tools qr --url https://roxelpta.netlify.app
 ```
 
 Encodes the same public Google Calendar feed the Calendar page's **Never miss an event** buttons hand out, so a family that scans it from a backpack flyer gets a live subscription — events the board adds later appear on their own, with nothing to re-print. Needs `VITE_GOOGLE_CALENDAR_ID` (see [Environment Variables](#environment-variables)); writes to `data/` by default, which is gitignored.
