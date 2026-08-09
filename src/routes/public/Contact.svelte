@@ -2,8 +2,16 @@
   import { onMount } from 'svelte'
   import { members, ptaContact } from '$lib/stores.js'
   import { currentExecutiveBoard, initials, avatarColor } from '$lib/members.js'
+  import { topicFromSearch } from '$lib/contact.js'
+  import ContactForm from '$lib/components/ContactForm.svelte'
 
-  onMount(() => { document.title = 'Contact / Help — Roxboro Elementary PTA' })
+  // Other pages deep-link in with ?topic=…&about=… to preselect the subject.
+  let preset = { topic: undefined, about: '' }
+
+  onMount(() => {
+    document.title = 'Contact / Help — Roxboro Elementary PTA'
+    preset = topicFromSearch(window.location.search)
+  })
 
   $: board = currentExecutiveBoard($members)
 </script>
@@ -15,15 +23,19 @@
   </div>
 </div>
 
-<div class="info-callout" style="margin-bottom: var(--space-xl)">
-  <strong>General questions?</strong> Email
-  <a href="mailto:{ptaContact.generalEmail}">{ptaContact.generalEmail}</a>
-  {#if ptaContact.phone} or call {ptaContact.phone}{/if}
-  — a board member will follow up.
-  {#if ptaContact.meetingSchedule}<br />{ptaContact.meetingSchedule}{/if}
-</div>
+{#if ptaContact.meetingSchedule || ptaContact.phone}
+  <div class="info-callout" style="margin-bottom: var(--space-xl)">
+    {#if ptaContact.phone}<strong>Call:</strong> {ptaContact.phone}<br />{/if}
+    {ptaContact.meetingSchedule}
+  </div>
+{/if}
 
-<div class="section-title">Executive Board</div>
+<div class="section-title">Send us a message</div>
+{#key preset.topic}
+  <ContactForm topic={preset.topic} about={preset.about} />
+{/key}
+
+<div class="section-title" style="margin-top: var(--space-xl)">Executive Board</div>
 <div class="officer-grid">
   {#each board as m (m.id)}
     <div class="card-flat officer-card">

@@ -2,6 +2,7 @@
   import { onMount } from 'svelte'
   import { Router, Route } from 'svelte-routing'
   import Sidebar from '$lib/components/Sidebar.svelte'
+  import { routesFor } from '$lib/routes.js'
   import Dashboard  from '$routes/exec/Dashboard.svelte'
   import Projects   from '$routes/exec/Projects.svelte'
   import Documents  from '$routes/exec/Documents.svelte'
@@ -10,15 +11,17 @@
   import Members    from '$routes/exec/Members.svelte'
   import Guide      from '$routes/exec/Guide.svelte'
 
-  const navItems = [
-    { path: '/',          label: 'Dashboard', svgPath: 'M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z M9 22V12h6v10', exact: true },
-    { path: '/projects',  label: 'Projects',  svgPath: 'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2 M9 5a2 2 0 002 2h2a2 2 0 002-2 M9 5a2 2 0 012-2h2a2 2 0 012 2 M9 12h6 M9 16h4' },
-    { path: '/events',    label: 'Events',    svgPath: 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01' },
-    { path: '/documents', label: 'Documents', svgPath: 'M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z M14 2v6h6 M16 13H8 M16 17H8 M10 9H8' },
-    { path: '/budget',    label: 'Budget',    svgPath: 'M12 2v20M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6' },
-    { path: '/members',   label: 'Members',   svgPath: 'M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2 M9 11a4 4 0 100-8 4 4 0 000 8z M23 21v-2a4 4 0 00-3-3.87 M16 3.13a4 4 0 010 7.75' },
-    { path: '/guide',     label: 'Ops Guide', svgPath: 'M2 3h6a4 4 0 014 4v14a3 3 0 00-3-3H2z M22 3h-6a4 4 0 00-4 4v14a3 3 0 013-3h7z' },
-  ]
+  // Nav order, labels, icons, and paths all come from src/lib/routes.json —
+  // this map is the only thing that has to live here, because a component
+  // reference can't be serialized into JSON.
+  const components = {
+    'exec-dashboard': Dashboard, 'exec-projects':  Projects,
+    'exec-events':    Events,    'exec-documents': Documents,
+    'exec-budget':    Budget,    'exec-members':   Members,
+    'exec-guide':     Guide,
+  }
+
+  const navItems = routesFor('exec')
 
   const quickLinks = [
     { href: 'https://app.givebacks.com',        label: 'GiveBacks',    svgPath: 'M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z' },
@@ -49,13 +52,9 @@
       footerText="2026–27 School Year"
     />
     <main class="app-content" id="main-content">
-      <Route path="/"          component={Dashboard} />
-      <Route path="/projects"  component={Projects}  />
-      <Route path="/events"    component={Events}    />
-      <Route path="/documents" component={Documents} />
-      <Route path="/budget"    component={Budget}    />
-      <Route path="/members"   component={Members}   />
-      <Route path="/guide"     component={Guide}     />
+      {#each navItems as route (route.id)}
+        <Route path={route.path} component={components[route.id]} />
+      {/each}
     </main>
   </div>
 </Router>

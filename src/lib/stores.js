@@ -564,7 +564,7 @@ export const members = persist('pta_members_2627', [
   {
     id: 5, firstName: 'Laura', lastName: 'Adiletta',
     role: 'President', committee: 'Executive Board',
-    email: 'laura.adiletta@pm.me', phone: '', termYear: 1,
+    email: '', phone: '', termYear: 1,
     notes: 'Recording Secretary 2025-26. Moving to President 2026-27. Maintains document archive and built this ops hub.',
     serviceHistory: [
       { year: '2025-26', role: 'Recording Secretary', committee: 'Executive Board', current: false },
@@ -664,10 +664,19 @@ export const budgetLines = persist('pta_budget', [
 // ──────────────────────────────────────────────
 // PUBLIC CONTACT INFO — shown on the public Contact page.
 // Not persisted (same for every visitor, not per-browser hub state).
-// Update here, not in localStorage, when the general inbox/phone changes.
+//
+// NO EMAIL ADDRESS BELONGS HERE. Everything in this file is compiled into the
+// public JavaScript bundle and is readable by anyone — see README → "What
+// Actually Ships". Families reach the board through the Netlify contact form
+// (src/lib/contact.js), which delivers to an inbox configured in the Netlify
+// dashboard, so the site never has to know the address. `blam privacy` fails
+// the build if an address sneaks back in.
+//
+// Same rule for the `email` / `phone` fields on members below: leave them
+// empty. The board's own contact details belong in the PTA's Google Contacts
+// or a Drive sheet, not in a public git repository.
 // ──────────────────────────────────────────────
 export const ptaContact = {
-  generalEmail: 'roxelpta@gmail.com',
   phone: '',
   meetingSchedule: 'General meetings are held monthly during the school year — check the Calendar for the next date and location.',
 }

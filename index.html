@@ -13,6 +13,29 @@
   </head>
   <body>
     <a class="skip-link" href="#main-content">Skip to main content</a>
+
+    <!--
+      Netlify Forms registration.
+
+      Netlify finds forms by parsing the HTML it receives at deploy time. The
+      real form is rendered by Svelte at runtime, so Netlify would never see
+      it — this hidden twin is what registers the form and its fields.
+      src/lib/components/ContactForm.svelte posts to it by name; keep the
+      field lists in step.
+
+      Deliberately contains no email address: submissions are delivered to
+      whichever inbox is set in the Netlify dashboard, so the site never has
+      to know it. See README → Protecting Emails and Privacy.
+    -->
+    <form name="pta-contact" data-netlify="true" netlify-honeypot="bot-field" hidden>
+      <input type="text" name="topic" />
+      <input type="text" name="about" />
+      <input type="text" name="name" />
+      <input type="email" name="email" />
+      <textarea name="message"></textarea>
+      <input type="text" name="bot-field" />
+    </form>
+
     <div id="app"></div>
     <script type="module" src="/src/main.js"></script>
   </body>

@@ -2,7 +2,11 @@
 # Install: pip install -r tools/requirements.txt
 
 # ── Data handling ──
-pandas>=2.2.0
+# pandas 3 changed two defaults that matter here: copy-on-write is always on
+# (chained assignment silently stops working) and strings get a real `str`
+# dtype instead of `object`. Pinned at >=3.0 so a fresh install can't land on
+# 2.x with the old semantics.
+pandas>=3.0.0
 openpyxl>=3.1.0          # Excel read/write
 python-docx>=1.1.0       # Word document generation (.docx)
 pdfplumber>=0.11.0       # PDF text extraction
@@ -26,3 +30,4 @@ reportlab>=4.2.0
 
 # ── UI screenshot / testing ──
 playwright>=1.44.0           # Headless browser (run: playwright install chromium)
+pytest>=8.0.0                # Test suite for tools/ — run via `blam test`

@@ -8,7 +8,6 @@ Usage:
 """
 
 import sys
-import csv
 from pathlib import Path
 
 try:
@@ -19,6 +18,8 @@ try:
 except ImportError:
     print("Run: pip install -r tools/requirements.txt", file=sys.stderr)
     sys.exit(1)
+
+from lib.tables import read_table
 
 console = Console()
 
@@ -68,11 +69,7 @@ def main(input_path: str, output_path: str, dry_run: bool) -> None:
     path = Path(input_path)
 
     console.print(f"[bold]Reading[/bold] {path.name} …")
-    if path.suffix.lower() == '.xlsx':
-        df = pd.read_excel(path)
-    else:
-        df = pd.read_csv(path)
-
+    df = read_table(path)
     df = normalize_columns(df)
     df = df.drop_duplicates(subset='email', keep='first')
     df = df.sort_values(['last_name', 'first_name'])

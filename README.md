@@ -5,7 +5,7 @@
 **Three audiences, one README:**
 - 📱 **Not-so-techy PTA admin?** Read [Using the Site](#using-the-site), [Using the Python Tools](#using-the-python-tools), and [Using blam (No AI Needed)](#using-blam-no-ai-needed) — that last one runs/checks the site with one command, no AI assistant required.
 - 💻 **Developer / tech lead?** Start at [Tech Stack](#tech-stack) then [First-Time Setup](#first-time-setup).
-- 🤖 **Claude (AI assistant)?** Read the [Integration Policy](#integration-policy--no-database-rule) before proposing any new feature. Keep this README current as the authoritative prompt reference for the project — update it whenever the architecture, tools, policies, or integrations change, and keep it under ~2000 lines (see [Keeping This README Current](#keeping-this-readme-current)). There's a project skill at `.claude/skills/run.md` covering how to launch/build/screenshot-verify the site — keep it in sync with `tools/screenshot.py`'s route list. There's also `.claude/skills/blam.md` — when a message says "blam" or `/blam`, pick one scoped item off the open-tasks backlog ([Before Real Launch](#before-real-launch) / [Possible Future Enhancements](#possible-future-enhancements)), implement it, and close out per that skill's instructions.
+- 🤖 **Claude (AI assistant)?** Read the [Integration Policy](#integration-policy--no-new-infrastructure-rule) before proposing any new feature. Keep this README current as the authoritative prompt reference for the project — update it whenever the architecture, tools, policies, or integrations change, and keep it under ~2000 lines (see [Keeping This README Current](#keeping-this-readme-current)). Routes live in `src/lib/routes.json` — one manifest, read by both shells and `tools/screenshot.py`. There's a project skill at `.claude/skills/run.md` covering how to launch/build/screenshot-verify the site. There's also `.claude/skills/blam.md` — when a message says "blam" or `/blam`, take one item from the open-tasks backlog ([Before Real Launch](#before-real-launch) / [Possible Future Enhancements](#possible-future-enhancements)) all the way to done (tested, verified, documented) per that skill's Definition of Done.
 
 The full executive transition guide (roles, programs, annual calendar, handoff checklist) lives inside the app at **`/exec/guide`** — it pulls live data from the hub so it always reflects the current board and open projects.
 
@@ -20,31 +20,68 @@ This is one Vite build serving two audiences at different paths — see [Routing
 | Audience | Families, prospective volunteers | Board members |
 | Content | Home, Calendar, Volunteer, Pay Dues, About, Contact/Help | Dashboard, Projects, Events, Documents, Budget, Members, Ops Guide |
 | Data | Same `stores.js` + live Google Calendar sync, read-only presentation | Full CRUD (localStorage) |
-| Access | Linked from nowhere *but* public — no auth exists anywhere in this app | Not linked from public nav; `robots.txt` + `noindex` keep it out of search engines. **This is obscurity, not security** — don't put anything in `/exec` you wouldn't want a guessed URL to expose. |
+| Access | Linked from nowhere *but* public — no auth exists anywhere in this app | Not linked from public nav; `robots.txt` + `noindex` keep it out of search engines. **This is obscurity, not security** — see [What Actually Ships](#what-actually-ships) below. Don't put anything in `/exec` you wouldn't want a guessed URL to expose. |
 | Brand | CHUH Tigers black/gold + navy accent (see [Design System](#design-system)) | Same shell/brand; internal data-viz badge colors (category/status pills) are intentionally left as the original Atlassian-style palette for scanability |
 
 **DRY by design:** both sides pull from the same `src/lib/stores.js` (projects, events, members, committees, budget) and the same `src/lib/gcal.js` live Calendar sync — there is one source of truth, just two presentations. Shared UI lives in `src/lib/components/` (`Sidebar.svelte`, `EventCard.svelte`) and shared logic in `src/lib/events.js` / `src/lib/members.js`.
 
+### What Actually Ships
+
+Netlify publishes **only `dist/`** (`netlify.toml` → `publish = "dist"`), which is `index.html`, one CSS file, one JS file, and `robots.txt`. Repo tooling — `tools/`, `tools/tests/`, `src/lib/*.test.js`, `.claude/`, `screenshots/` — is **not** on the website. There are no sourcemaps. Verify any time with `blam build && find dist -type f`.
+
+But "one build, two audiences" has a consequence worth stating plainly, because it's easy to misread the table above:
+
+> **Everything in `src/lib/stores.js` is in the public JavaScript bundle** — board member names, any email stored there, budget lines, project notes. So is the entire `/exec` page code and its full route list. A visitor who opens developer tools can read all of it without ever visiting `/exec`.
+
+This is inherent to a static site with no backend: the browser must receive whatever it might render. Not displaying something on the public Contact page hides it from *readers*, not from anyone who looks. Two rules follow:
+
+- **Treat `stores.js` as public.** Anything genuinely private belongs in a third-party platform (Google Drive, Sheets), not in this repo.
+- **`VITE_`-prefixed env vars are compiled into the bundle** and are public by definition. That's fine for the Calendar API key (public calendar, read-only) — but restrict that key by HTTP referrer in Google Cloud Console so it can't be lifted and spent against the PTA's quota. Never put a write-scoped or billable secret behind a `VITE_` name; that's what [Pattern 4](#pattern-4--netlify-function-the-escape-hatch) is for.
+
+Real access control requires server-side verification — see the `/exec` merge item in [Possible Future Enhancements](#possible-future-enhancements).
+
 ---
 
-## Integration Policy — No Database Rule
+## Integration Policy — No New Infrastructure Rule
 
 > **For Claude and future developers:** Read this section before proposing any new feature. It is a binding architectural constraint, not a preference.
 
 ### The Principle
 
-This hub is a **static site with no backend and no database.** That is a permanent constraint, not a temporary limitation. All persistent state lives in browser `localStorage`, third-party SaaS platforms, or flat files on disk. No new feature may require a server, a database, a cloud function, or any hosted compute.
+This hub has **no database and no infrastructure of its own.** That is a permanent constraint, not a temporary limitation. All persistent state lives in browser `localStorage`, third-party SaaS platforms, or flat files on disk.
 
-When a workflow need arises (sign-ups, mailings, surveys, payments, scheduling), the answer is always:
+The test for any proposal is not "does this run code somewhere?" — it's:
+
+> **Would this add something a future board has to provision, maintain, pay for, or remember the password to?**
+
+If yes, it's out. Volunteer boards turn over every year or two; anything that needs tending will stop being tended. That's the actual risk this rule exists to prevent, and it's why the rule is about *ongoing burden*, not about compute.
+
+When a workflow need arises (sign-ups, mailings, surveys, payments, scheduling), the answer is:
 1. **Find the free SaaS tool** that already solves it
 2. **Connect to it via API** using a Python tool, or embed/link it in the hub
 3. **Never build what a free platform already does**
+
+### What Netlify Already Gives Us (And Why It's In Bounds)
+
+Deploying this site *requires* a Netlify account — it's in the setup instructions, it's free, and every PTA replicating this repo will have one. So Netlify's own free primitives are **not new infrastructure**: no new vendor, no new signup, no new bill, nothing extra to hand to next year's treasurer. Using them is the same instinct as the rest of this policy, applied to a dependency we already have.
+
+That makes a narrow, deliberate set of things available that a pure static site can't do:
+
+| Netlify primitive | What it unlocks here | Status |
+|---|---|---|
+| **Netlify Functions** | A place to keep a secret. An API key that must never ship in a browser bundle (Brevo, any write-scoped Google call) can live in a function's env vars instead — which is what currently forces email to be Python-tool-only | Not built — see [Possible Future Enhancements](#possible-future-enhancements) |
+| **Netlify Functions + Identity** | **Real** auth for `/exec`, instead of the current obscurity. A function can verify a Google ID token server-side; a browser cookie alone can't | Not built — this is what unblocks the `/exec` merge |
+| **Netlify Forms** | A working contact form on a static page, with no backend — and, crucially, with **no email address in the bundle to scrape** | ✅ In use — `src/lib/components/ContactForm.svelte`. See [Protecting Emails and Privacy](#protecting-emails-and-privacy) |
+
+**The line, and it is a hard one:** a function may act as a **credential broker or verifier** — it holds a secret, checks a token, proxies a call. It may **never be a datastore**. In particular **Netlify Blobs is out of bounds**: it is a database wearing a different hat, and adopting it would quietly reintroduce exactly the state-you-must-maintain problem this whole policy exists to avoid. Data belongs in the SaaS platform that owns it.
+
+Two practical notes: functions are stateless, so anything one writes must go to a third-party platform, not to disk. And Netlify does not publish free-tier function quotas on its pricing or docs pages (they're behind a billing FAQ) — confirm current limits before relying on volume, though a single elementary school's traffic is nowhere near any plausible ceiling.
 
 ### Whose Account? The PTA's, Not an Individual's
 
 **Standing order:** wherever a free API/SaaS integration is possible, use the **PTA's own Gmail/Google Workspace account** — never a board member's personal account — for credentials, OAuth consent, and data ownership (calendars, Drive folders, Sheets, Forms).
 
-This makes the hub portable across board turnover (next year's board can't manage what they don't own) and replicable for other PTAs/organizations who want to reuse this pattern. It's the same free-SaaS-over-custom-infra instinct as the no-database rule above, applied one level deeper: free SaaS *under the org's own identity*, not an individual's.
+This makes the hub portable across board turnover (next year's board can't manage what they don't own) and replicable for other PTAs/organizations who want to reuse this pattern. It's the same free-SaaS-over-custom-infra instinct as the no-new-infrastructure rule above, applied one level deeper: free SaaS *under the org's own identity*, not an individual's.
 
 - Google Calendar sync, Drive integration, and any future Sheets/Forms integration → PTA account, not personal
 - Setup instructions in this README are written as "signed in as the PTA Gmail" for this reason — keep new instructions consistent
@@ -90,14 +127,32 @@ A Python script in `tools/` authenticates to a third-party REST API, fetches dat
 #### Pattern 3 — Webhook / Form Auto-populate
 A Google Form collects responses that auto-populate a Google Sheet. A Python tool reads the Sheet via the Google Sheets API and processes the data. This is the "lightweight database" pattern for structured input (rosters, RSVPs, survey results).
 
-*Examples: Garden Club registration form → Sheet → `roster_import.py` produces a clean CSV; Read-a-Thon kickoff RSVP form → Sheet → attendance count pulled into a dashboard update.*
+**Implemented by `tools/sheets_pull.py`** — pulls any Sheet (or Form-responses tab) down to CSV, which then chains into `roster_import.py` or `fundraiser_tracker.py`.
+
+*Examples: Garden Club registration form → Sheet → `sheets_pull.py` → `roster_import.py` produces a clean CSV; Read-a-Thon kickoff RSVP form → Sheet → attendance count pulled into a dashboard update.*
+
+#### Pattern 4 — Netlify Function (the escape hatch)
+When something genuinely cannot work client-side — a secret that must not ship in the bundle, or a token that must be verified rather than trusted — a small Netlify Function may broker it. Nothing here uses this yet; it exists so that "we need a backend" never becomes the reason a good idea dies.
+
+Rules: stateless only, one narrow job per function, secrets in Netlify env vars (never in the repo), and **no data storage** (see the hard line in [What Netlify Already Gives Us](#what-netlify-already-gives-us-and-why-its-in-bounds)). Prefer Patterns 1–3 whenever they can do the job.
+
+*Candidate uses: verifying a Google sign-in for `/exec`; proxying a Brevo send so the API key stays server-side.*
 
 ### Decision Tree for New Features
 
 ```
 Does this need require storing user data persistently?
 │
-├── No  → Add it to the Svelte hub (localStorage is fine for hub state)
+├── No  → Does it need a secret, or to verify who someone is?
+│   │
+│   ├── No  → Add it to the Svelte hub (localStorage is fine for hub state)
+│   │
+│   └── Yes → Can a Python tool do it on someone's laptop instead? (Pattern 2)
+│       │
+│       ├── Yes → Do that. It's simpler and there's nothing to deploy.
+│       │
+│       └── No  → Netlify Function as a broker/verifier only (Pattern 4).
+│                 Stateless. Never a datastore.
 │
 └── Yes → Is it PII (names, emails, addresses)?
     │
@@ -110,6 +165,7 @@ Does this need require storing user data persistently?
         │
         └── No  → Escalate: evaluate GiveBacks, Brevo, or Eventbrite.
                   If none fit, document the gap — do not build a database.
+                  (Netlify Blobs is NOT the answer here. It's a database.)
 ```
 
 ### Adding a New API Integration
@@ -198,7 +254,50 @@ source venv/bin/activate
 pip install -r tools/requirements.txt
 ```
 
+### One command for all of them
+
+You don't have to remember six filenames. `blam tools` prints the menu and runs any of them:
+
+```bash
+blam tools                                   # what's available
+blam tools pdf --input data/budget.pdf       # run one
+blam tools pdf --help                        # full options for that tool
+```
+
+Each tool also still works as a plain script (`python tools/pdf_extract.py …`) if you prefer.
+
 ### Tools
+
+#### 📄 PDF Extract — Turn a PDF into something readable
+PTA life arrives as PDFs: district letters, bank statements, budget reports, the bylaws. This pulls the text and tables out so you can search them, paste them somewhere useful, or hand them to an AI assistant — which can't open a binary file.
+
+```bash
+# Whole document to Markdown, printed to the screen
+blam tools pdf --input data/budget_2026.pdf
+
+# Save it, and write every detected table as its own CSV (opens in Excel)
+blam tools pdf --input data/budget_2026.pdf --out data/budget_2026.md --tables
+
+# Just some pages
+blam tools pdf --input data/bylaws.pdf --pages 3-7
+```
+
+Ruled tables extract well; columns separated only by spacing often don't. Scanned pages have no text to extract at all — the tool says so rather than silently producing nothing.
+
+#### 📥 Sheets Pull — Download a Google Sheet as CSV
+The missing half of [Pattern 3](#pattern-3--webhook--form-auto-populate): a Google Form collects RSVPs or sign-ups into a Sheet, and this pulls that Sheet down so another tool can process it.
+
+```bash
+# The sheet id is the long string in its URL:
+# docs.google.com/spreadsheets/d/<THIS PART>/edit
+blam tools sheets --sheet-id 1AbC…xyz --out data/rsvps.csv
+blam tools sheets --sheet-id 1AbC…xyz --list-tabs
+
+# Then chain it:
+blam tools roster -i data/rsvps.csv -o data/roster_clean.csv
+```
+
+Requires `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` (see [Environment Variables](#environment-variables)) and a one-time browser sign-in — **as the PTA's Google account**, not your own. The token caches in `data/` so you only consent once per computer.
 
 #### 📊 Budget Report — Summarize a Quicken export
 ```bash
@@ -241,39 +340,123 @@ python tools/roster_import.py --input data/members.csv  --output data/members_cl
 
 ## Using blam (No AI Needed)
 
-`blam` is one command in the project folder that runs, checks, and builds the
-site — for whoever's on the board when no AI assistant is around to ask.
-It's a plain script (Terminal only, no coding required beyond typing the
-command) that lives at the top of the project folder.
+`blam` is one command that runs, checks, tests, builds, and photographs the
+site — for whoever's on the board when no AI assistant is around to ask. It's
+a plain script (Terminal only, no coding required beyond typing the command)
+that lives at the top of the project folder.
 
-**One-time setup** — same as [First-Time Setup](#first-time-setup) below;
-`blam` uses the same `npm install` this project already needs.
+**One-time setup** — same as [First-Time Setup](#first-time-setup) below,
+plus:
 
-**Every time, open Terminal and:**
 ```bash
 cd ~/Projects/PTA
-./blam <command>
+./blam install
 ```
+
+That makes plain `blam` work from any folder. `./blam` from inside the project
+folder always works too — that's what you type before installing, and it never
+stops working.
 
 | Command | What it does | When to use it |
 |---|---|---|
-| `./blam dev` | Starts the site at `http://localhost:5173` and keeps running until you press Ctrl-C | Preview a change on your own computer |
-| `./blam preview` | Builds the site the same way Netlify does, then serves it at `http://localhost:4173` | Double-check something *before* it goes live — closest match to the real site |
-| `./blam check` | Scans the code for errors without starting anything | Quick sanity check after any edit |
-| `./blam build` | Builds the production version into a `dist/` folder | Rarely needed by hand — Netlify does this automatically on `git push` |
-| `./blam preflight` | Runs `check` then `build`, no server left running | The "is this safe to push?" gate. Just run `./blam` with nothing after it — same thing |
-| `./blam shots` | Takes a screenshot of every page (needs `./blam dev` or `./blam preview` running in another Terminal tab first) | Confirm every page still looks right after a change |
-| `./blam help` | Prints this list | Forgot a command |
+| `blam dev` | Starts the site at `http://localhost:5173` and keeps running until you press Ctrl-C | Preview a change on your own computer |
+| `blam preview` | Builds the site the same way Netlify does, then serves it at `http://localhost:4173` | Double-check something *before* it goes live — closest match to the real site |
+| `blam check` | Scans the code for errors without starting anything | Quick sanity check after any edit |
+| `blam test` | Runs the automated tests — Vitest for the site, pytest for the tools | After changing any logic. See [Testing](#testing) |
+| `blam build` | Builds the production version into a `dist/` folder | Rarely needed by hand — Netlify does this on `git push` |
+| `blam shots` | Screenshots every page. Starts and stops its own server, so you don't need a second Terminal | Confirm every page still looks right after a change |
+| `blam tools` | The Python tools menu — PDFs, rosters, fundraisers, Sheets | See [Using the Python Tools](#using-the-python-tools) |
+| `blam privacy` | Checks the built site for emails/phones that shouldn't be public | Automatic in `preflight`; run alone after touching `stores.js` |
+| `blam alternatives` | Asks whether our free-tier stack is still the right one | Every ~6 months — it tells you when. See [Appendix: Technical Alternatives](#appendix-technical-alternatives-vendor-watch) |
+| `blam preflight` | `check` + `test` + `build` + `privacy`, no server left running | The "is this safe to push?" gate. Running `blam` with nothing after it does the same |
+| `blam install` | Puts `blam` on your PATH so it works from any folder | Once, at setup |
+| `blam uninstall` | Undoes that | If you move or delete the project |
+| `blam help` | Prints this list | Forgot a command |
+
+### You can also just say what you mean
+
+`blam` accepts plain phrasing and tells you which command it picked, so you
+learn the short form by using it:
+
+```
+$ blam is this safe to push
+→ preflight
+🧪 blam preflight — check + test + build …
+
+$ blam take screenshots
+→ shots
+📸 Screenshotting every page …
+```
+
+`run the tests`, `any errors?`, `start the site`, `show me the real site`,
+`what tools do you have`, `ship it` — all understood. A typo gets a
+suggestion (`blam scrensht` → *Did you mean: blam shots*) rather than a wall
+of usage text.
+
+### If `blam` runs the wrong thing
+
+Some machines define a `blam` shell function in `~/.zshrc` that finds each
+project through its `tools/dev.sh` — handy if you use the same word in more
+than one repo. This project ships a `tools/dev.sh` that hands off to this
+script, so that setup works here automatically, and `blam install` detects it
+and skips the symlink rather than fighting it.
+
+`blam install` also warns if anything *else* on your machine is shadowing the
+command, and tells you where it's defined. If `blam` ever does something
+unexpected, run `./blam install` again — it'll say what's actually winning.
 
 If something fails, `blam` prints an error and stops — it won't leave the
 site half-built. Copy the error text and either fix it yourself (developers:
 see [First-Time Setup](#first-time-setup)) or hand it to an AI assistant.
 
 **For AI assistants:** `blam` is also a keyword — see `.claude/skills/blam.md`.
-Saying "blam" asks Claude to pick one item off the open-tasks backlog
-([Before Real Launch](#before-real-launch) / [Possible Future Enhancements](#possible-future-enhancements)),
-implement it, verify it with this same script, and update this README before
-finishing.
+Saying "blam" asks Claude to take one item from the open-tasks backlog
+([Before Real Launch](#before-real-launch) / [Possible Future Enhancements](#possible-future-enhancements))
+all the way to done — implemented, tested, verified with this same script, and
+documented here before finishing.
+
+---
+
+## Testing
+
+`blam test` runs both suites; `blam preflight` runs them plus a build, and is
+the gate before pushing.
+
+| Suite | Covers | Lives in |
+|---|---|---|
+| **Vitest** | Pure logic in `src/lib/` — event merging and date math, member grouping, Google Calendar mapping, route-manifest integrity | `src/lib/*.test.js` |
+| **pytest** | The shared tool layer (`tools/lib/`), PDF extraction, the privacy audit, the vendor-watch scheduler, and the `blam` natural-language command resolver | `tools/tests/` |
+
+Currently 79 Vitest + 104 pytest tests, running in about 13 seconds together.
+
+**What's worth testing here.** These are the places where being wrong is quiet
+rather than loud — a Google all-day event that renders as a two-day range, a
+past officer who never drops off the public list, a new page that's navigable
+but never screenshotted. Component rendering is deliberately *not* covered
+yet; `blam shots` is the visual check.
+
+```bash
+blam test                       # everything
+npm run test                    # just the site suite
+npm run test -- --watch         # re-run on save while developing
+venv/bin/python -m pytest tools/tests -q    # just the tools suite
+```
+
+### Screenshots as the visual check
+
+```bash
+blam shots                      # desktop, every page
+blam shots --viewport both      # desktop + mobile — checks the collapsed sidebar
+blam shots --page calendar      # one page
+open screenshots/index.html     # contact sheet: every page, one browser tab
+```
+
+It builds the site, starts a preview server, shoots all 13 routes in parallel,
+and shuts the server down — about 14 seconds for both viewports. If a server
+is already running on `:4173` it uses that instead of starting its own.
+
+Check mobile after any nav or layout change: the public site gets real phone
+traffic from parents, and the sidebar becomes a drawer under 720px.
 
 ---
 
@@ -428,7 +611,7 @@ PTA/
 ├── .env.example              ← Environment variable template
 │
 ├── .claude/skills/run.md     ← Project skill: how to launch/build/screenshot-verify
-├── .claude/skills/blam.md    ← Project skill: pick one backlog item off the README and implement it
+├── .claude/skills/blam.md    ← Project skill: take one backlog item all the way to done
 │
 ├── src/
 │   ├── App.svelte            ← Thin top-level router: /exec/* → ExecShell, /* → PublicShell
@@ -436,11 +619,16 @@ PTA/
 │   ├── PublicShell.svelte    ← Public site shell (sidebar + nested Router basepath="/")
 │   ├── main.js               ← Entry point
 │   ├── lib/
+│   │   ├── routes.json       ← THE route manifest — both shells and screenshot.py read it
+│   │   ├── contact.js        ← Contact-form topics/validation — deliberately holds NO address
+│   │   ├── routes.js         ← Thin accessor over routes.json (routesFor, allUrls)
 │   │   ├── stores.js         ← All data (projects, events, docs, members, committees, budget, ptaContact, officerRoles)
 │   │   ├── gcal.js           ← Google Calendar live-sync (read-only, public calendar)
 │   │   ├── events.js         ← Shared event helpers (merge, filter, format) — used by both sides
 │   │   ├── members.js        ← Shared member helpers (grouping, avatar initials) — used by both sides
+│   │   ├── *.test.js         ← Vitest suites, next to what they test
 │   │   └── components/
+│   │       ├── ContactForm.svelte ← Netlify Forms contact form (no address anywhere)
 │   │       ├── Sidebar.svelte    ← Shared left-nav shell (brand, nav items, mobile collapse)
 │   │       └── EventCard.svelte  ← Shared event card (used in /exec/events and public Calendar/Home)
 │   ├── routes/
@@ -461,11 +649,24 @@ PTA/
 │
 ├── tools/                    ← Python CLI scripts + screenshot.py (Playwright site verification)
 │   ├── requirements.txt
+│   ├── pta.py                ← Umbrella CLI — the menu behind `blam tools`
+│   ├── dev.sh                ← Adapter so a `blam` shell function finds this repo
+│   ├── lib/                  ← Shared layer every tool builds on
+│   │   ├── config.py         ← .env loading + require_env with friendly errors
+│   │   ├── console.py        ← One terminal voice (header/ok/warn/die/kv_table)
+│   │   ├── tables.py         ← CSV/XLSX reading + column guessing across messy exports
+│   │   └── google.py         ← One OAuth flow, token cached in data/ (PTA account)
+│   ├── tests/                ← pytest suite for the tools + the blam CLI resolver
+│   ├── privacy_audit.py      ← Fails the build if contact details reach dist/
+│   ├── privacy_allowlist.txt ← Values allowed to be public, each with a reason
+│   ├── vendor_watch.py       ← "Is our free stack still right?" — every ~6 months
+│   ├── pdf_extract.py        ← PDF → Markdown/text/JSON + tables as CSV
+│   ├── sheets_pull.py        ← Google Sheet (e.g. Form responses) → CSV  [Pattern 3]
 │   ├── budget_report.py      ← Summarize budget spreadsheet by category
 │   ├── roster_import.py      ← Clean and validate a member/volunteer roster
 │   ├── minutes_generator.py  ← Generate meeting minutes .docx from a YAML template
 │   ├── fundraiser_tracker.py ← Track Read-a-Thon (or any fundraiser) vs. goal
-│   └── screenshot.py         ← Full-page screenshots of every route (public + /exec)
+│   └── screenshot.py         ← Full-page screenshots of every route, desktop + mobile
 │
 ├── archive/                  ← Source documents (gitignored sensitive files)
 │   ├── *.pdf                 ← Budget reports, tax certificate
@@ -498,6 +699,21 @@ App.svelte            <Router>                       (top level, no basepath)
 
 The `/exec/*` route is declared **before** the public catch-all `/*` in `App.svelte` — first match wins. Because this is a client-side-only SPA (no server-side routing), `netlify.toml` redirects every path to `/index.html` so deep links like `/exec/budget` or `/calendar` resolve correctly on direct load or refresh — without it, Netlify would 404 on anything but `/`.
 
+### One manifest, three consumers
+
+The individual pages are **not** listed in the shells. They live in `src/lib/routes.json`, which both shells and `tools/screenshot.py` read:
+
+```
+src/lib/routes.json
+├── PublicShell.svelte    → sidebar nav + <Route> list for shell: "public"
+├── ExecShell.svelte      → sidebar nav + <Route> list for shell: "exec"
+└── tools/screenshot.py   → the list of URLs to photograph
+```
+
+Each entry carries `path` (basepath-relative, for `<Route>`/`<Link>`) and `url` (absolute, for screenshots and any future sitemap). The only thing a shell still declares locally is its `id → component` map, because a component reference can't be serialized into JSON.
+
+This exists because the route list used to be written out three times, so a new page could be navigable but never screenshotted — a failure nothing would report. `src/lib/routes.test.js` enforces the manifest's invariants (unique ids, exec URLs matching the `/exec` basepath, one exact index route per shell).
+
 ---
 
 ## Tech Stack
@@ -509,7 +725,12 @@ The `/exec/*` route is declared **before** the public catch-all `/*` in `App.sve
 | Styling | CSS custom properties (no preprocessor) — brand tokens in `src/styles/app.css` |
 | Data | Browser localStorage for `/exec` state; public site reads the same stores read-only (no backend required) |
 | Hosting | [Netlify](https://netlify.com) (free tier), config in `netlify.toml` |
+| Site tests | [Vitest](https://vitest.dev/) — reuses `vite.config.js`, node environment, `src/lib/*.test.js` |
+| Tool tests | [pytest](https://docs.pytest.org/) — `tools/tests/` |
+| Screenshots | [Playwright](https://playwright.dev/) via `tools/screenshot.py` (manages its own preview server) |
 | Python | 3.13 via Homebrew; project-local `venv/` |
+
+**Version note:** Vitest is pinned to 3.x because Vitest 4 requires Vite ≥6, and Vite can't move here until the Svelte 5 migration (see [Possible Future Enhancements](#possible-future-enhancements)). `pandas` is pinned to ≥3.0 — pandas 3 made copy-on-write the default and gave strings a real `str` dtype, so 2.x behaves differently enough to matter.
 
 ---
 
@@ -517,17 +738,21 @@ The `/exec/*` route is declared **before** the public catch-all `/*` in `App.sve
 
 ### New Python tool
 1. Create `tools/your_tool.py` with a `click` entry point (`--help` works out of the box)
-2. Add any new `pip` packages to `tools/requirements.txt`
-3. Document it in the Tools section of this README
+2. Build on `tools/lib/` — `console` (shared output voice), `config` (`.env`), `tables` (CSV/XLSX + column guessing), `google` (OAuth). Don't re-solve these per tool
+3. Register it in `TOOLS` in `tools/pta.py` so `blam tools` lists it
+4. Add a test in `tools/tests/` for any non-trivial logic
+5. Add any new `pip` packages to `tools/requirements.txt`
+6. Document it in the Tools section of this README
 
 ### New public page
 1. Create `src/routes/public/YourPage.svelte`
-2. Import it in `src/PublicShell.svelte`, add a `<Route path="/your-path" component={YourPage} />`, and add an entry to `navItems`
-3. Add the route to `ROUTES` in `tools/screenshot.py`
+2. Add an entry to **`src/lib/routes.json`** (`id`, `shell: "public"`, `path`, `url`, `label`, `svgPath`) — this is the only place the route gets declared; the sidebar nav, the `<Route>`, and the screenshot run all follow from it
+3. Import the component in `src/PublicShell.svelte` and add it to that file's `components` map, keyed by the same `id`
 4. Reuse `src/lib/events.js`/`members.js`/`stores.js` and the shared components in `src/lib/components/` before writing new logic — that's the DRY layer shared with `/exec`
+5. `blam preflight`, then `blam shots --viewport both` and look at it
 
 ### New `/exec` page
-Same as above but in `src/routes/exec/` and `src/ExecShell.svelte`.
+Same as above with `shell: "exec"`, in `src/routes/exec/` and `src/ExecShell.svelte`. Note `path` stays basepath-relative (`/budget`) while `url` is absolute (`/exec/budget`).
 
 ### Update budget data
 Export from Quicken → save to `data/budget.xlsx` → run `python tools/budget_report.py`.
@@ -537,15 +762,15 @@ To update the in-app budget display, edit the `budgetLines` array in `src/lib/st
 
 ## Environment Variables
 
-Copy `.env.example` → `.env` (never commit `.env`).
+Copy `.env.example` → `.env` (never commit `.env`). Python tools read it through `tools/lib/config.py`; a missing required value produces instructions, not a traceback.
 
 | Variable | Purpose | Required |
 |----------|---------|----------|
 | `VITE_GOOGLE_CALENDAR_ID` | PTA Google Calendar ID (for live Events sync) | Calendar sync |
 | `VITE_GOOGLE_CALENDAR_API_KEY` | Browser-safe API key (Calendar must be public) | Calendar sync |
-| `GOOGLE_CLIENT_ID` | Google OAuth app ID | Python tools only |
-| `GOOGLE_CLIENT_SECRET` | Google OAuth secret | Python tools only |
-| `GOOGLE_DRIVE_FOLDER_ID` | Target Drive folder | `drive_sync.py` |
+| `GOOGLE_CLIENT_ID` | Google OAuth app ID | `sheets_pull.py`, any Google tool |
+| `GOOGLE_CLIENT_SECRET` | Google OAuth secret | `sheets_pull.py`, any Google tool |
+| `GOOGLE_DRIVE_FOLDER_ID` | Target Drive folder | Reserved — no tool uses this yet |
 | `SMTP_HOST` / `SMTP_PORT` | Email server | Newsletter tools |
 | `SMTP_USER` / `SMTP_PASS` | Email credentials | Newsletter tools |
 
@@ -558,21 +783,88 @@ A few things were deliberately built as clearly-marked placeholders rather than 
 | What | Where | To fix |
 |---|---|---|
 | Dues payment button is disabled | `src/routes/public/Dues.svelte` | Pick a platform (GiveBacks, Ohio PTA MemberHub, etc.), then swap in a real link |
-| General contact inbox is `roxelpta@gmail.com` | `ptaContact` in `src/lib/stores.js` | Replace once the board sets up (or confirms) a real shared inbox |
-| Officer personal emails aren't shown publicly | `src/routes/public/Contact.svelte` | Intentional — see [Public Site vs. /exec](#public-site-vs-exec). Change only with the board's agreement on what to expose |
+| Contact form isn't wired to an inbox yet | Netlify dashboard → Forms → notifications | The form ships with the site, but submissions go nowhere until someone sets the notification address in Netlify. **Do this before launch or messages are lost silently.** Deliberately not in the code — see [Protecting Emails and Privacy](#protecting-emails-and-privacy) |
+| PTA Gmail address is published as the Calendar's id | `VITE_GOOGLE_CALENDAR_ID` | Move events to a *secondary* calendar on the same Google account; its id is opaque (`c_…@group.calendar.google.com`), so the shared address stops shipping in the bundle. ~10 minutes, no code change beyond `.env` |
+| Officer personal emails aren't *displayed* publicly — but they are in the shipped JS bundle | `ptaContact` / `members` in `src/lib/stores.js`; display in `src/routes/public/Contact.svelte` | Not displaying them is intentional, but it is not concealment — see [What Actually Ships](#what-actually-ships). Before launch, remove any personal email from `stores.js` that the board hasn't agreed to publish, and use role addresses on the PTA domain instead |
+| Google Calendar API key is public in the bundle | `VITE_GOOGLE_CALENDAR_API_KEY`, inlined at build | Expected (read-only, public calendar), but restrict the key by HTTP referrer in Google Cloud Console so it can't be used against the PTA's quota from elsewhere |
 | About page mission/history blurb is placeholder copy | `src/routes/public/About.svelte` | Board should review and replace with the PTA's actual mission statement/history; clearly flagged with a TODO comment and an on-page note, same pattern as the Dues placeholder |
 
 ## Possible Future Enhancements
 
 Not built yet — noted here so the idea isn't lost, not because it's scheduled:
 
-- **iCal feed + QR code for "add all events to your calendar."** The PTA's Google Calendar is already public, and Google publishes a free `.ics` feed for any public calendar (`https://calendar.google.com/calendar/ical/<calendar-id>/public/basic.ics`) — pointing a QR code at that URL gets one-scan calendar subscription with zero new infrastructure, consistent with the [no-database rule](#integration-policy--no-database-rule). Only worth building custom `.ics` generation if hub-only (non-GCal) events need to be included too.
+- **iCal feed + QR code for "add all events to your calendar."** The PTA's Google Calendar is already public, and Google publishes a free `.ics` feed for any public calendar (`https://calendar.google.com/calendar/ical/<calendar-id>/public/basic.ics`) — pointing a QR code at that URL gets one-scan calendar subscription with zero new infrastructure, consistent with the [no-new-infrastructure rule](#integration-policy--no-new-infrastructure-rule). Only worth building custom `.ics` generation if hub-only (non-GCal) events need to be included too.
 
-- **Merge the public site and `/exec` into one logged-in experience.** Right now they're two hard-split shells (`PublicShell.svelte` / `ExecShell.svelte`, see [Routing Architecture](#routing-architecture)) with no auth anywhere — `/exec` is just unlisted (`robots.txt` + `noindex`), not access-controlled. The goal is a single nav where board members see both once "logged in." **This needs to be real auth, not just a cookie** — a client-side cookie alone provides no actual security on a static site with no backend, no stronger than the current obscurity. Two options that keep the no-backend constraint:
-  - Google Sign-In (Google Identity Services), restricted to the PTA's Google Workspace domain
-  - Netlify Identity (free tier)
+- **Merge the public site and `/exec` into one logged-in experience.** Right now they're two hard-split shells (`PublicShell.svelte` / `ExecShell.svelte`, see [Routing Architecture](#routing-architecture)) with no auth anywhere — `/exec` is just unlisted (`robots.txt` + `noindex`), not access-controlled. The goal is a single nav where board members see both once "logged in." **This needs to be real auth, not just a cookie** — a client-side cookie alone provides no actual security, no stronger than the current obscurity.
+
+  The unlock is a **Netlify Function** ([Pattern 4](#pattern-4--netlify-function-the-escape-hatch)): a browser can obtain a Google ID token, but only something server-side can *verify* it. That's a few lines in a function, holding no state and storing nothing. Options, in order of preference:
+  - Google Sign-In (Google Identity Services) + a verifier function, restricted to the PTA's account/domain
+  - Netlify Identity (free tier), which brings its own hosted login
 
   Per [Whose Account? The PTA's, Not an Individual's](#whose-account-the-ptas-not-an-individuals), any real auth here should be tied to the PTA's own Google account/domain, not to any one officer, so it survives board handoff.
+
+- **Send email from the hub, via a Netlify Function.** Brevo's API key can never ship in a browser bundle, which is exactly why email is Python-tool-only today. A function holding the key server-side would let a "send the newsletter" button exist. Needs the PTA to create a Brevo account first.
+
+- **A real contact form,** using Netlify Forms — no code, no backend, works on a static page. Currently `/contact` just shows an email address.
+
+- **Upgrade Svelte 4 → 5 (and Vite 5 → 8).** These move together: `vite-plugin-svelte` ≥4 requires Svelte 5, and Vite ≥6 requires that plugin. Svelte 5 still compiles Svelte 4 syntax and ships a migration script (`npx sv migrate svelte-5`), so it can be incremental; `src/main.js` needs `mount()` instead of `new App()`. **The blocker to check first: `svelte-routing` has no Svelte 5 release** (latest is 2.13.0), and the whole [Routing Architecture](#routing-architecture) depends on it — if it doesn't work under Svelte 5, this becomes a router swap too. Take a `blam shots --viewport both` baseline before starting and diff the contact sheets after.
+
+- **Deliberately deferred from the testing foundation:** Svelte *component* tests (only pure logic in `src/lib/` is covered today — `blam shots` is the visual check), and visual-regression diffing that compares a screenshot run against a stored baseline instead of relying on someone looking.
+
+---
+
+## Appendix: Technical Alternatives (Vendor Watch)
+
+<!-- vendor-watch:last-reviewed 2026-08-09 -->
+
+Everything this project depends on is free *today*. Free tiers change, and a volunteer board is exactly the kind of owner that finds out through a surprise bill or a form that silently stopped delivering. So this is reviewed on a schedule instead of when something breaks.
+
+**The bias is to change nothing.** Migration spends a volunteer's evenings, and those are the scarcest resource here — scarcer than money. "Slightly better" never clears that bar. A move has to be justified by our *reason* having stopped holding, not by something newer existing.
+
+`blam alternatives` reports whether a review is due (every ~6 months) and asks the questions below. `blam preflight` prints a one-line nudge when it's overdue, without blocking anything.
+
+| Layer | What we use | Why it wins today | Credible alternatives | What would make us move |
+|---|---|---|---|---|
+| Hosting | **Netlify** | Free static hosting, auto-deploy from GitHub, and the account is already required | Cloudflare Pages, GitHub Pages, Vercel | Free tier withdrawn, build minutes cut below our needs, or forms/functions moved behind a paywall |
+| Contact form | **Netlify Forms** | No backend, no address published, spam honeypot included, same account | Formspree, Tally, embedded Google Form | Free submission cap drops below real volume, or spam starts getting through |
+| Calendar | **Google Calendar** | The board already lives in it; public feed needs no backend | Events hand-kept in `stores.js`; a published `.ics` | API key access restricted or charged |
+| Payments | **GiveBacks** | Already in use district-wide; CSV export feeds our tools | **Zeffy** (free for nonprofits), PayPal, Stripe | Fees rise, or CSV export disappears. Zeffy is worth a look whenever payments are next revisited |
+| Sign-ups | **SignUpGenius** | Free, parents already know it | Google Forms, Sheets | Free tier becomes ad-choked or capped |
+| Email | **Brevo** *(not yet adopted)* | ~300/day free, good API | MailerLite, Buttondown, plain Gmail | Reassess before adopting — nothing depends on it yet |
+| Framework | **Svelte 4 + Vite** | Two audiences, shared components, real interactivity in `/exec` | Astro, 11ty, hand-written HTML | See below — this is the one worth genuinely re-asking |
+| Tooling | **Python venv** | Standard, no extra install | `uv`, single-file scripts with inline deps | If venv setup keeps blocking non-technical board members in practice |
+
+**The question worth actually re-asking: does this need a framework at all?** The public site is six mostly-static pages. If `/exec` ever moved to a separate tool, the remaining site would be a better fit for plain HTML or a static generator — and *simpler is the whole point of this project*, because the next board inherits whatever we leave. The honest answer today is that `/exec`'s live editing, localStorage state, and shared components justify Svelte. Revisit if that stops being true.
+
+**When something does change,** write the case up here before touching code: what changed (with a date and a source), what staying costs versus moving — **in volunteer hours, not just dollars** — concrete migration steps someone could actually follow, and a recommendation. "Not yet" is a legitimate and usually correct recommendation; record it with its reasoning so the next person doesn't re-litigate it.
+
+After any review, update the `vendor-watch:last-reviewed` marker at the top of this section — that's what `blam alternatives` reads.
+
+---
+
+## Protecting Emails and Privacy
+
+Everything in the bundle is public (see [What Actually Ships](#what-actually-ships)), so privacy here is a design problem, not a settings problem. Three layers, from strongest to weakest:
+
+**1. The site doesn't know the PTA's email address.** The contact form posts to Netlify Forms, which delivers to whatever inbox is set in the Netlify dashboard. There is no address in the source, the bundle, or the rendered HTML — so there is nothing to harvest, and a board handoff changes a dashboard setting rather than code. `src/lib/contact.js` is covered by a test asserting it contains no address at all.
+
+**2. Topics are roles, never people.** A family picks "Treasurer" or "Volunteering"; they never need to know who holds the role, and no individual's name is attached to an inbox. Other pages deep-link in pre-filled (`/contact?topic=committee&about=Garden%20Club`), which preserves the old "email us about this committee" affordance with nothing published.
+
+**3. Personal contact details stay out of the repo entirely.** The `email`/`phone` fields on members in `stores.js` are deliberately empty. The board's own contact details belong in the PTA's Google Contacts or a Drive sheet — reachable by the people who need them, not compiled into a public JavaScript file.
+
+### `blam privacy` — the guarantee is enforced, not remembered
+
+Discipline decays. Someone pastes a real address into `stores.js` to get something working, and eighteen months later it's still deployed and being scraped. So the rule is a build gate:
+
+```bash
+blam privacy        # scan the built site (blam preflight runs this too)
+```
+
+It scans `dist/` — what Netlify actually publishes — for emails, phone numbers, and street addresses, and **fails** on anything not in `tools/privacy_allowlist.txt` with a written reason. Every allowlist entry must carry a justification; a test enforces that too, because an undocumented exception is how "we'll explain later" becomes permanent.
+
+It found three things on its first run that manual review had missed. Two were harmless placeholders. The third is a genuine one worth fixing: the Google Calendar is identified by `roxelpta@gmail.com`, which is therefore compiled into the bundle. It's the PTA's shared inbox rather than anyone's personal address, and the calendar is already public — but moving the events to a **secondary calendar** on the same account would give it an opaque id (`c_…@group.calendar.google.com`) and stop publishing the address at all. Tracked in [Before Real Launch](#before-real-launch).
+
+**Anything genuinely private needs real access control**, which needs server-side verification — see the `/exec` auth item in [Possible Future Enhancements](#possible-future-enhancements).
 
 ---
 
@@ -582,22 +874,26 @@ Not built yet — noted here so the idea isn't lost, not because it's scheduled:
 
 | When this changes… | Update this README section |
 |--------------------|---------------------------|
-| A new Python tool is added | [Using the Python Tools](#using-the-python-tools) |
-| A new Svelte route is added | [Using the Site](#using-the-site) · [Project Structure](#project-structure) |
+| A new Python tool is added | [Using the Python Tools](#using-the-python-tools) — and register it in `tools/pta.py` |
+| A new Svelte route is added | Add it to `src/lib/routes.json` first · [Using the Site](#using-the-site) · [Project Structure](#project-structure) |
+| Logic gains a test, or a suite changes | [Testing](#testing) |
+| A dependency is upgraded or pinned | [Tech Stack](#tech-stack) version note — and if the new version postdates the AI's training data, read its release notes before writing code against it |
+| A free tier changes, or a service is swapped | [Appendix: Technical Alternatives](#appendix-technical-alternatives-vendor-watch) — write the case up, then bump its `last-reviewed` marker |
+| Anything touches contact details or `stores.js` | Run `blam privacy`. If it fails, fix the source — allowlist only with a written reason ([Protecting Emails and Privacy](#protecting-emails-and-privacy)) |
 | A new third-party service is adopted | [Integration Policy — Need → Free Tool Map](#need--free-tool-map) |
 | A new `.env` variable is required | [Environment Variables](#environment-variables) |
 | Deployment or hosting changes | [Publishing to Netlify](#publishing-to-netlify) |
-| Architecture decisions are made | [Integration Policy](#integration-policy--no-database-rule) · [Tech Stack](#tech-stack) |
+| Architecture decisions are made | [Integration Policy](#integration-policy--no-new-infrastructure-rule) · [Tech Stack](#tech-stack) |
 | A board position or contact changes | Update `src/lib/stores.js` (members array, serviceHistory) — not the README |
 | A committee is added, renamed, or archived | Use the **⚙ Committees** panel in the Members page — persisted in localStorage (`pta_committees`). New committees get a blank `description`; add one in `stores.js` so the public About page (see [Using the Site](#using-the-site)) doesn't show an empty card |
 | An officer role's duties change | Edit the `officerRoles` array in `src/lib/stores.js` — powers the About page's Executive Board section |
-| A new `blam` command is added | [Using blam (No AI Needed)](#using-blam-no-ai-needed) command table, and the usage comment at the top of the `blam` script itself |
+| A new `blam` command is added | [Using blam (No AI Needed)](#using-blam-no-ai-needed) command table, the usage comment at the top of the `blam` script, the `CANONICAL` list, and a phrase or two in `SYNONYMS` so plain English reaches it |
 | A backlog item gets resolved (a `blam` session, or otherwise) | Update or remove its row/bullet in [Before Real Launch](#before-real-launch) or [Possible Future Enhancements](#possible-future-enhancements) — don't let a finished item linger in the backlog |
 
 **Standing rule for Claude:** After completing any task that adds a tool, page, integration, or policy, check whether the README needs updating and do it in the same response. Do not leave the README stale.
 
-**Length budget:** Keep this file under ~2000 lines (`wc -l README.md`). It's ~600 lines as of this update. If a change would push it over, trim first — tighten prose, drop redundant examples, or move deep one-time-setup detail into a linked file under `docs/` with a short pointer left here — rather than let it grow unbounded. Every `blam` session checks this as its last step (see `.claude/skills/blam.md`).
+**Length budget:** Keep this file under ~2000 lines (`wc -l README.md`). It's ~890 lines as of this update. If a change would push it over, trim first — tighten prose, drop redundant examples, or move deep one-time-setup detail into a linked file under `docs/` with a short pointer left here — rather than let it grow unbounded. Every `blam` session checks this as its last step (see `.claude/skills/blam.md`).
 
 ---
 
-*Last updated: August 2026 · Roxboro Elementary PTA, Cleveland Heights, OH · EIN 34-6559674*
+*Last updated: August 2026 (blam 1 — testing, screenshots, tool suite, `blam install` + natural-language commands, Netlify Functions policy, contact form + `blam privacy`, vendor-watch appendix) · Roxboro Elementary PTA, Cleveland Heights, OH · EIN 34-6559674*

@@ -1,0 +1,30 @@
+# Privacy allowlist — values `blam privacy` will tolerate in the published build.
+#
+# Everything in dist/ is public: this is a static site with no backend, so the
+# browser receives whatever it might render. An entry here is a decision that a
+# value is genuinely meant to be world-readable.
+#
+# Format:  value # why it's acceptable
+#
+# Before adding a line, try to remove the value from the source instead. The
+# contact form (src/lib/contact.js) exists precisely so no address has to live
+# in the bundle — submissions go to an inbox configured in the Netlify
+# dashboard, which the site never sees.
+#
+# Never allowlist: a board member's personal email or phone, a family's
+# details, or anything from a roster.
+
+email@example.com    # Placeholder text in the /exec Members form, not a real address
+(216) 555-0123       # Placeholder in the /exec Members phone input, not a real number
+3060 Dorchester Rd   # Roxboro Elementary's own street address — public information, shown in the Ops Guide
+
+# The PTA's Google Calendar is identified by the account that owns it, and that
+# id is compiled into the bundle so the browser can fetch the public calendar
+# (VITE_GOOGLE_CALENDAR_ID). It is the PTA's shared inbox, not a personal
+# address, and the calendar it points at is already public.
+#
+# Better fix, when someone has ten minutes: move the events to a SECONDARY
+# calendar on the same account. Google gives those an opaque id like
+# c_a1b2c3@group.calendar.google.com, so the shared address stops being
+# published at all. Tracked in README -> Before Real Launch.
+roxelpta@gmail.com   # PTA shared inbox = the public Google Calendar's id (see above)

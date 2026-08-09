@@ -83,16 +83,18 @@
         {#if lead}<span class="badge badge-gold">{lead.firstName} {lead.lastName}</span>{/if}
       </div>
       {#if c.description}<p>{c.description}</p>{/if}
-      <a class="btn btn-ghost btn-sm" style="margin-top: var(--space-sm)"
-         href="mailto:{ptaContact.generalEmail}?subject=Getting involved with {c.name}">
+      <!-- Deep-links into the contact form with this committee preselected,
+           so "email us about X" works without publishing an address. -->
+      <Link class="btn btn-ghost btn-sm" style="margin-top: var(--space-sm)"
+            to="/contact?topic=committee&about={encodeURIComponent(c.name)}">
         Get Involved
-      </a>
+      </Link>
     </div>
   {/each}
 </div>
 
 <div class="info-callout" style="margin-top: var(--space-xl)">
-  Not sure where you fit? Email <a href="mailto:{ptaContact.generalEmail}">{ptaContact.generalEmail}</a>
+  Not sure where you fit? <Link to="/contact?topic=volunteer">Send us a note</Link>
   or visit <Link to="/volunteer">Volunteer</Link> for open one-off roles that don't require joining a committee.
 </div>
 

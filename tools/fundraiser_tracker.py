@@ -27,44 +27,24 @@ CSV/Excel expected columns (any of these work):
 
 import sys
 from pathlib import Path
-from typing import Optional
 
 try:
     import click
     import pandas as pd
     from rich.console import Console
     from rich.table import Table
-    from rich.progress import Progress, BarColumn, TextColumn
     from rich.panel import Panel
-    from rich.text import Text
 except ImportError:
     print("Run: pip install -r tools/requirements.txt", file=sys.stderr)
     sys.exit(1)
 
+# Column guessing, table reading, and money coercion are shared across tools.
+from lib.tables import (
+    read_table, find_col, require_col, to_money,
+    AMOUNT_CANDIDATES, DONOR_CANDIDATES, DATE_CANDIDATES,
+)
+
 console = Console()
-
-# Canonical amount column candidates (tried in order)
-AMOUNT_CANDIDATES = [
-    "amount", "donation amount", "total", "net amount",
-    "gross amount", "pledgeamount", "payment",
-]
-
-# Canonical donor name candidates
-DONOR_CANDIDATES = [
-    "donor", "name", "first name", "student name", "full name", "guardian name",
-]
-
-# Canonical date candidates
-DATE_CANDIDATES = ["date", "timestamp", "posted on", "created at"]
-
-
-def _find_col(df: "pd.DataFrame", candidates: list[str]) -> Optional[str]:
-    """Return the first matching column name (case-insensitive)."""
-    lower_cols = {c.lower(): c for c in df.columns}
-    for cand in candidates:
-        if cand.lower() in lower_cols:
-            return lower_cols[cand.lower()]
-    return None
 
 
 def _anonymize(name: str) -> str:
@@ -100,25 +80,11 @@ def main(
     path = Path(input_path)
     console.print(f"[bold]Loading[/bold] {path.name} …\n")
 
-    if path.suffix.lower() in (".xlsx", ".xls"):
-        df = pd.read_excel(path, sheet_name=sheet)
-    else:
-        df = pd.read_csv(path)
+    df = read_table(path, sheet=sheet)
 
-    # Normalize column names
-    df.columns = [c.strip() for c in df.columns]
-
-    # ── Find amount column ──
-    amt_col = amount_col or _find_col(df, AMOUNT_CANDIDATES)
-    if not amt_col:
-        console.print(f"[red]Error:[/red] Could not find an amount column. Try --amount-col 'Your Column Name'")
-        console.print(f"  Available columns: {list(df.columns)}")
-        raise SystemExit(1)
-
-    df[amt_col] = pd.to_numeric(
-        df[amt_col].astype(str).str.replace(r'[\$,\s]', '', regex=True),
-        errors='coerce'
-    ).fillna(0)
+    amt_col = require_col(df, AMOUNT_CANDIDATES, "donation amount",
+                          override=amount_col, flag="--amount-col")
+    df[amt_col] = to_money(df[amt_col])
 
     # Drop refunds / negative amounts for the total
     positive = df[df[amt_col] > 0]
@@ -174,7 +140,7 @@ def main(
         console.print()
 
     # ── Top donors ──
-    donor_col = _find_col(df, DONOR_CANDIDATES)
+    donor_col = find_col(df, DONOR_CANDIDATES)
     if donor_col:
         top = (positive.groupby(donor_col)[amt_col]
                .sum()
@@ -195,7 +161,7 @@ def main(
         console.print()
 
     # ── Time series (if date column found) ──
-    date_col = _find_col(df, DATE_CANDIDATES)
+    date_col = find_col(df, DATE_CANDIDATES)
     if date_col:
         positive = positive.copy()
         positive["_date"] = pd.to_datetime(positive[date_col], errors="coerce")

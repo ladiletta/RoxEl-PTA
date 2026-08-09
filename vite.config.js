@@ -17,4 +17,11 @@ export default defineConfig({
     port: 5173,
     open: true,
   },
+  // Vitest reuses this config (plugins + the $lib/$routes aliases above).
+  // Pure-logic tests only for now — src/lib/*.test.js — so no DOM environment
+  // is needed. See README → Testing.
+  test: {
+    environment: 'node',
+    include: ['src/**/*.test.js'],
+  },
 })

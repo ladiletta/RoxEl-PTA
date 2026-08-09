@@ -22,7 +22,7 @@ const CATEGORY_TAGS = {
   '#events':      'Events',
 }
 
-function parseCategory(description) {
+export function parseCategory(description) {
   if (!description) return 'Community'
   const lower = description.toLowerCase()
   for (const [tag, cat] of Object.entries(CATEGORY_TAGS)) {
@@ -35,7 +35,7 @@ function parseCategory(description) {
  * Google's all-day event end date is exclusive (day after the event ends).
  * Subtract one day so a single-day event shows no end date.
  */
-function parseEnd(endDate, startDate) {
+export function parseEnd(endDate, startDate) {
   if (!endDate) return null
   const d = new Date(endDate + 'T00:00:00')
   d.setDate(d.getDate() - 1)
@@ -47,6 +47,35 @@ function parseEnd(endDate, startDate) {
  * Slice an ISO date string (or dateTime) down to YYYY-MM-DD.
  */
 function toYMD(s) { return s ? s.slice(0, 10) : null }
+
+/**
+ * Map one Google Calendar API event object into the hub's event shape
+ * (the same shape `stores.js` holds and `events.js` merges/sorts).
+ * Pure — no network, no config — so it's directly unit-testable.
+ */
+export function mapGCalEvent(ev) {
+  const isAllDay = !!ev.start?.date
+  const startYMD = toYMD(ev.start?.date || ev.start?.dateTime)
+  const endRaw   = isAllDay
+    ? parseEnd(toYMD(ev.end?.date), startYMD)
+    : toYMD(ev.end?.dateTime)
+
+  const desc = ev.description || ''
+  return {
+    id:          `gcal-${ev.id}`,
+    title:       ev.summary || 'Untitled Event',
+    date:        startYMD,
+    endDate:     endRaw || null,
+    category:    parseCategory(desc),
+    status:      'Confirmed',
+    lead:        '',
+    location:    ev.location || '',
+    budget:      0,
+    description: desc.replace(/#\w+/g, '').trim(),
+    recurring:   !!(ev.recurrence?.length),
+    source:      'gcal',
+  }
+}
 
 /**
  * Fetch upcoming events from the PTA Google Calendar.
@@ -70,27 +99,5 @@ export async function fetchGCalEvents() {
   const data = await res.json()
   return (data.items || [])
     .filter(ev => ev.status !== 'cancelled')
-    .map(ev => {
-      const isAllDay = !!ev.start?.date
-      const startYMD = toYMD(ev.start?.date || ev.start?.dateTime)
-      const endRaw   = isAllDay
-        ? parseEnd(toYMD(ev.end?.date), startYMD)
-        : toYMD(ev.end?.dateTime)
-
-      const desc = ev.description || ''
-      return {
-        id:          `gcal-${ev.id}`,
-        title:       ev.summary || 'Untitled Event',
-        date:        startYMD,
-        endDate:     endRaw || null,
-        category:    parseCategory(desc),
-        status:      'Confirmed',
-        lead:        '',
-        location:    ev.location || '',
-        budget:      0,
-        description: desc.replace(/#\w+/g, '').trim(),
-        recurring:   !!(ev.recurrence?.length),
-        source:      'gcal',
-      }
-    })
+    .map(mapGCalEvent)
 }
