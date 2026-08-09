@@ -58,6 +58,11 @@ TOOLS = {
         "Download a Google Sheet (e.g. Form responses) as a CSV",
         "blam tools sheets --sheet-id 1AbC…xyz --out data/rsvps.csv",
     ),
+    "vendors": (
+        "vendor_contacts",
+        "Read/write vendor contacts in a Google Sheet (bootstrap PTA 'DB')",
+        "blam tools vendors list",
+    ),
     "qr": (
         "qr_poster",
         "Printable QR card that subscribes a phone to the PTA calendar",

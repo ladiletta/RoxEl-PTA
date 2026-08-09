@@ -7,7 +7,11 @@ one. The whole point is that next year's board inherits the data rather than
 losing access when someone's kid graduates.
 
 The token is cached under data/ (gitignored), so consent happens once per
-machine rather than once per run.
+machine rather than once per run. One cache, though — a tool that needs a
+broader scope than what's cached (e.g. write access) triggers one more
+browser consent to upgrade it; every tool after that reuses the upgraded
+token, so downgrading back to read-only means deleting the cache
+(`forget_token()`) and re-authorizing.
 
 Usage:
     from lib.google import get_credentials, sheets_service
@@ -28,6 +32,16 @@ DEFAULT_SCOPES = [
     "https://www.googleapis.com/auth/drive.readonly",
 ]
 
+# Read/write — an opt-in exception for the one kind of tool that's meant to
+# change PTA data instead of just reporting on it (vendor_contacts.py, using
+# a Sheet as a small writable store). Pass this explicitly; never widen
+# DEFAULT_SCOPES itself, or every read-only tool quietly gains write access
+# it has no business holding.
+SPREADSHEET_WRITE_SCOPES = [
+    "https://www.googleapis.com/auth/spreadsheets",
+    "https://www.googleapis.com/auth/drive.readonly",
+]
+
 
 def _import_google():
     try:
@@ -39,6 +53,28 @@ def _import_google():
     except ImportError:
         print("Run: pip install -r tools/requirements.txt", file=sys.stderr)
         sys.exit(1)
+
+
+def _covers(requested: list[str], granted: set[str]) -> bool:
+    """
+    Whether an already-granted scope set satisfies what's being requested.
+
+    Plain set containment isn't enough: the full `.../spreadsheets` scope and
+    the `.../spreadsheets.readonly` scope are unrelated strings as far as a
+    set is concerned, even though full access obviously covers read-only
+    access. Without this, a token upgraded for vendor_contacts.py would
+    still (wrongly) look insufficient the next time a read-only tool like
+    sheets_pull.py runs, forcing a needless re-consent every time the two
+    kinds of tool alternate.
+    """
+    for scope in requested:
+        if scope in granted:
+            continue
+        base = scope.removesuffix(".readonly")
+        if base != scope and base in granted:
+            continue
+        return False
+    return True
 
 
 def get_credentials(scopes: list[str] | None = None):
@@ -58,9 +94,20 @@ def get_credentials(scopes: list[str] | None = None):
         try:
             creds = Credentials.from_authorized_user_file(str(TOKEN_PATH), scopes)
         except ValueError:
-            # Cached token was for different scopes — re-consent below.
-            info(f"Cached Google token doesn't cover the needed access; re-authorizing.")
+            # Malformed/incomplete cached file — re-consent below.
+            info("Cached Google token doesn't cover the needed access; re-authorizing.")
             creds = None
+        else:
+            # from_authorized_user_file doesn't itself check that the cached
+            # token actually covers what's being asked for now — a token
+            # minted for read-only access loads without error even when a
+            # write-scoped tool (e.g. vendor_contacts.py) needs more than it
+            # has. Left unchecked, that surfaces later as an opaque 403 from
+            # Google instead of a clean re-auth prompt here.
+            granted = set(creds.scopes or [])
+            if not _covers(scopes, granted):
+                info("Cached Google token doesn't cover the needed access; re-authorizing.")
+                creds = None
 
     if creds and creds.valid:
         return creds

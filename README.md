@@ -131,6 +131,8 @@ A Google Form collects responses that auto-populate a Google Sheet. A Python too
 
 *Examples: Garden Club registration form → Sheet → `sheets_pull.py` → `roster_import.py` produces a clean CSV; Read-a-Thon kickoff RSVP form → Sheet → attendance count pulled into a dashboard update.*
 
+**Read/write variant — `tools/vendor_contacts.py`:** the same "Sheet as lightweight database" idea, but the board edits records through the tool (or by hand in the Sheet) instead of a Form populating it one-way. This is the one deliberate exception to every other tool here being read-only — see [Part D](#part-d--vendor-contacts-write-access-5-min-one-time). Reach for this shape only when the data genuinely needs editing after the fact, not for anything Pattern 1's link-and-export already covers.
+
 #### Pattern 4 — Netlify Function (the escape hatch)
 When something genuinely cannot work client-side — a secret that must not ship in the bundle, or a token that must be verified rather than trusted — a small Netlify Function may broker it. Nothing here uses this yet; it exists so that "we need a backend" never becomes the reason a good idea dies.
 
@@ -298,6 +300,23 @@ blam tools roster -i data/rsvps.csv -o data/roster_clean.csv
 ```
 
 Requires `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` (see [Environment Variables](#environment-variables)) and a one-time browser sign-in — **as the PTA's Google account**, not your own. The token caches in `data/` so you only consent once per computer.
+
+#### 🗂 Vendor Contacts — a Sheet as a bootstrap vendor directory
+The one tool here with **write** access — everything else in `tools/` only reports on PTA data (see [Part D](#part-d--vendor-contacts-write-access-5-min-one-time) for why that's the exception, not the norm). Stores caterers, printers, photographers, DJs — whoever the board hires for events — in a Sheet, so the info survives board handoff instead of living in someone's old email.
+
+```bash
+blam tools vendors list
+blam tools vendors list --category catering
+blam tools vendors list --all                     # include inactive
+
+blam tools vendors add --name "Rosie's Bakery" --category catering \
+    --contact "Rosie Alvarez" --email rosie@example.com --phone 555-0100
+
+blam tools vendors update 3 --phone 555-0199       # row number from `list`
+blam tools vendors deactivate 3                    # soft-delete — keeps the history
+```
+
+Requires `VENDOR_SHEET_ID` (see [Part D](#part-d--vendor-contacts-write-access-5-min-one-time)). An empty sheet gets its header row written automatically on first use.
 
 #### 📊 Budget Report — Summarize a Quicken export
 ```bash
@@ -667,6 +686,25 @@ Only needed for tools that read the PTA's *private* Drive/Sheets as a signed-in 
 
 > **Security:** Never commit `.env`. It's in `.gitignore`. Transfer credentials via USB, AirDrop, or encrypted means — not Slack or plain email.
 
+### Part D — Vendor contacts, write access (~5 min, one time)
+
+Only needed for [Vendor Contacts](#-vendor-contacts--a-sheet-as-a-bootstrap-vendor-directory), the one tool that writes back to a Sheet instead of just reading one. If Part C above is already done (`GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` set, one sign-in completed), you don't need to touch the Google Cloud Console again — the OAuth client, Branding, and test user from Part C are reused as-is.
+
+1. **Create (or pick) a Sheet** in the PTA's Drive for vendor contacts — a blank one is fine; the tool writes its own header row (Name, Category, Contact Name, Email, Phone, Website, Notes, Status, Last Updated) the first time it runs against an empty sheet.
+
+2. **Set the environment variable:**
+   ```
+   VENDOR_SHEET_ID=the-id-from-the-sheet-url
+   ```
+
+3. **First run — one extra consent:** `tools/lib/google.py` caches one token per machine, scoped to whatever the broadest tool run so far has needed. Since Part C only ever asked for read-only access, the first `blam tools vendors …` run will pop the browser again to upgrade that token to read/write (`SPREADSHEET_WRITE_SCOPES`) — sign in as the PTA account again, same as before. Every tool after that, read-only or not, reuses the upgraded token.
+
+   ```bash
+   blam tools vendors list
+   ```
+
+> **Why write access is the exception, not the norm:** every other Google-backed tool here is deliberately read-only (`DEFAULT_SCOPES` in `tools/lib/google.py`) — these tools report on PTA data, they don't rewrite it. Vendor Contacts is the one place that principle is relaxed, because the whole point is a small store the board can edit. If you're building a new tool and reaching for `SPREADSHEET_WRITE_SCOPES`, ask first whether it actually needs to write, or whether `sheets_pull.py` already covers it.
+
 ---
 
 ## Project Structure
@@ -730,6 +768,7 @@ PTA/
 │   ├── vendor_watch.py       ← "Is our free stack still right?" — every ~6 months
 │   ├── pdf_extract.py        ← PDF → Markdown/text/JSON + tables as CSV
 │   ├── sheets_pull.py        ← Google Sheet (e.g. Form responses) → CSV  [Pattern 3]
+│   ├── vendor_contacts.py    ← Read/write vendor directory in a Sheet — the one write-access tool
 │   ├── budget_report.py      ← Summarize budget spreadsheet by category
 │   ├── roster_import.py      ← Clean and validate a member/volunteer roster
 │   ├── minutes_generator.py  ← Generate meeting minutes .docx from a YAML template
@@ -841,6 +880,7 @@ Copy `.env.example` → `.env` (never commit `.env`) — **it's the source of tr
 | `GOOGLE_CLIENT_ID` | Desktop-app OAuth client ID | [Part C](#part-c--google-drive--sheets-python-tools-15-min-one-time) | — Python-only |
 | `GOOGLE_CLIENT_SECRET` | Desktop-app OAuth client secret | [Part C](#part-c--google-drive--sheets-python-tools-15-min-one-time) | — Python-only |
 | `GOOGLE_DRIVE_FOLDER_ID` | Reserved for a future Python tool | *(nothing reads this yet — don't confuse with the `PUBLIC_FOLDER_ID` above, a different folder with a different trust model)* | — |
+| `VENDOR_SHEET_ID` | Sheet id `vendor_contacts.py` reads/writes | [Part D](#part-d--vendor-contacts-write-access-5-min-one-time) | — Python-only |
 
 **Removed 2026-08-09:** `SMTP_HOST`/`SMTP_PORT`/`SMTP_USER`/`SMTP_PASS`. Verified via repo-wide search that no tool or page ever read them — a leftover from a pre-Brevo email design that was never built. Keeping them would have sent the next person hunting for Gmail app-password credentials that power nothing. If email-sending gets built, it's Brevo's API key behind a Netlify Function (see [Possible Future Enhancements](#possible-future-enhancements)), not SMTP.
 
