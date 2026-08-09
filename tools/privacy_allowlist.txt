@@ -23,8 +23,9 @@ email@example.com    # Placeholder text in the /exec Members form, not a real ad
 # (VITE_GOOGLE_CALENDAR_ID). It is the PTA's shared inbox, not a personal
 # address, and the calendar it points at is already public.
 #
-# Better fix, when someone has ten minutes: move the events to a SECONDARY
-# calendar on the same account. Google gives those an opaque id like
-# c_a1b2c3@group.calendar.google.com, so the shared address stops being
-# published at all. Tracked in README -> Before Real Launch.
-roxelpta@gmail.com   # PTA shared inbox = the public Google Calendar's id (see above)
+# BOARD DECISION, 2026-08-09: the board is comfortable publishing this address.
+# It is the organisation's own inbox, it is meant to be reachable, and Gmail
+# filters what a scraper sends it. This is now a deliberate exception rather
+# than something to fix later — earlier notes recommending a move to a
+# secondary calendar for privacy reasons no longer apply. Do not re-litigate.
+roxelpta@gmail.com   # PTA shared inbox, published by board decision (see above)

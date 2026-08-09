@@ -59,10 +59,22 @@ def load_routes() -> list[dict]:
 #  Server management — so `blam shots` is one command, not two terminals
 # ──────────────────────────────────────────────────────────────────────
 
-def port_is_open(port: int, host: str = "127.0.0.1") -> bool:
-    with socket.socket() as s:
-        s.settimeout(0.4)
-        return s.connect_ex((host, port)) == 0
+def port_is_open(port: int, host: str = "localhost") -> bool:
+    """
+    True if something answers on `port`, trying every address `host` resolves
+    to (IPv4 and IPv6) rather than just one.
+
+    A plain `socket.socket()` defaults to IPv4 and only ever tried
+    127.0.0.1 — Vite's preview server binds IPv6-only `::1` on some machines
+    (confirmed on this one, 2026-08-09), so that check reported "never came
+    up" for a server that was, in fact, up and serving. `create_connection`
+    resolves `host` itself and tries each address, which is the fix.
+    """
+    try:
+        with socket.create_connection((host, port), timeout=0.4):
+            return True
+    except OSError:
+        return False
 
 
 @contextmanager

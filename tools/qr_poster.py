@@ -15,9 +15,10 @@ and ships a QR widget. PNG output is *not* offered because reportlab's raster
 backend needs rlPyCairo, which we'd have to add; PDF prints and SVG scales, so
 neither is missed.
 
-The card never prints the feed URL as text. The calendar id is an email address
-until someone moves the events to a secondary calendar (README -> Before Real
-Launch), and a QR code is squares, not a harvestable string.
+The card never prints the feed URL as text — a feed URL is not something anyone
+wants to read off a flyer, and a QR code is squares rather than a harvestable
+string. (The calendar id is the PTA's shared inbox, which the board decided on
+2026-08-09 is fine to publish; see README -> Protecting Emails and Privacy.)
 
 The tiger sits in the middle of the code. That works because a QR code carries
 enough redundancy to lose a chunk of itself and still read — see LOGO_FRACTION

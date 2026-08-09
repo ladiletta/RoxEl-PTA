@@ -228,7 +228,7 @@ Same hub as before, just moved. The left sidebar has everything:
 | 🏠 **Dashboard** | Quick stats, upcoming events, budget snapshot, items needing attention |
 | 📋 **Projects** | Track every committee, fundraiser, and initiative. Filter, sort, and edit in place. |
 | 📅 **Events** | Annual calendar with List and Monthly views. Syncs live from the PTA Google Calendar (🗓 GCal badge); add hub-only events with "+ Add Event". |
-| 📄 **Documents** | Archive of all meeting minutes, budget reports, and forms. Search, filter, open any file. |
+| 📄 **Documents** | Archive of all meeting minutes, budget reports, and forms. Search, filter, open any file. Syncs live from a public Google Drive folder (📁 Drive badge) alongside hand-entered ones — see [Part B](#part-b--google-drive-public-folder-browser-side-10-min-one-time). A file already pasted in by hand isn't duplicated when it also shows up via sync. |
 | 💰 **Budget** | 2025-26 budget vs. actuals, category bar chart, full line-item table. |
 | 👥 **Members** | Directory grouped into three fixed sections: **Executive Board**, **Committees & Volunteers**, and **Alumni**. Alumni is automatic — anyone whose service history has no current-year entry moves there. Each card shows a years-of-service timeline across all roles held. Use **⚙ Committees** to add, rename, or archive committee names. |
 | 📖 **Ops Guide** | Interactive executive guide — roles, programs playbook, annual calendar, year-end checklist, Google setup, deploy instructions. Pulls live board/event data from the hub. |
@@ -466,17 +466,26 @@ the gate before pushing.
 
 | Suite | Covers | Lives in |
 |---|---|---|
-| **Vitest** | Pure logic in `src/lib/` — event merging and date math, member grouping, Google Calendar mapping, calendar subscribe URLs, route-manifest integrity | `src/lib/*.test.js` |
+| **Vitest** | Pure logic in `src/lib/` — event merging and date math, member grouping, Google Calendar mapping, calendar subscribe URLs, Drive file mapping/merging, route-manifest integrity | `src/lib/*.test.js` |
 | **pytest** | The shared tool layer (`tools/lib/`), PDF extraction, the privacy audit, the QR card, the mascot geometry and social image, the vendor-watch scheduler, and the `blam` natural-language command resolver | `tools/tests/` |
 
-Currently 92 Vitest + 146 pytest tests, running in about 14 seconds together.
+Currently 118 Vitest + 150 pytest tests, running in about 14 seconds together.
 
 **What's worth testing here.** These are the places where being wrong is quiet
 rather than loud — a Google all-day event that renders as a two-day range, a
 past officer who never drops off the public list, a QR code that encodes a
-subtly wrong URL and still prints perfectly, a new page that's navigable but
-never screenshotted. Component rendering is deliberately *not* covered yet;
-`blam shots` is the visual check.
+subtly wrong URL and still prints perfectly, a Drive file that duplicates one
+already pasted in by hand, a new page that's navigable but never
+screenshotted. Component rendering is deliberately *not* covered yet; `blam
+shots` is the visual check.
+
+**`blam shots` itself had a silent failure mode, found and fixed 2026-08-09:**
+its server-readiness check only ever tried IPv4 `127.0.0.1`, and Vite's
+preview server binds IPv6-only `::1` on some machines — so it reported
+"Preview server never came up" for a server that was, in fact, up and serving.
+`port_is_open()` in `tools/screenshot.py` now resolves and tries every address
+`localhost` maps to, and `tools/tests/test_screenshot.py` pins an IPv6-only
+listener as the regression case.
 
 ```bash
 blam test                       # everything
@@ -560,7 +569,7 @@ redirect every client-routed path needs — see [Routing Architecture](#routing-
 1. Build: `npm run build` — creates a `dist/` folder
 2. Go to [app.netlify.com/drop](https://app.netlify.com/drop)
 3. Drag the `dist/` folder onto the page
-4. You get a URL like `https://random-name.netlify.app` — rename it in Site Settings
+4. You get a URL like `https://random-name.netlify.app` — rename it in Project configuration → General → Site details
 5. To update: rebuild and drag again
 
 ### Option B: GitHub auto-deploy (recommended — this repo is set up for it)
@@ -569,10 +578,10 @@ redirect every client-routed path needs — see [Routing Architecture](#routing-
 2. Sign up at [netlify.com](https://netlify.com)
 3. "Add new site" → "Import from Git" → connect GitHub → select `RoxEl-PTA`
 4. Build settings are read from `netlify.toml` automatically (`npm run build` → `dist`)
-5. If using live Google Calendar sync, add `VITE_GOOGLE_CALENDAR_ID` and `VITE_GOOGLE_CALENDAR_API_KEY` under Site Settings → Environment Variables (`.env` is gitignored, so Netlify won't have them otherwise)
+5. Add every `.env` variable from [Environment Variables](#environment-variables) marked "Also set in Netlify" under **Project configuration → Environment variables** — `.env` is gitignored, so Netlify won't have them otherwise, and a missing one fails silently rather than breaking the build
 6. Click Deploy. **Every `git push` to `main` auto-deploys** — both the public site and `/exec` update together, since it's one build.
 
-**Custom domain:** Netlify → Site Settings → Domain Management → Add domain.
+**Custom domain:** Netlify → Project configuration → Domain management → Add a domain.
 
 > **Note on data:** The `/exec` hub stores its data in your browser (localStorage). Redeploying updates the code but not the data — projects/events/members stay in whichever browser you used. The public site's Calendar/Contact/Volunteer pages read from the same `stores.js` seed data plus the live Google Calendar sync, so they show consistently for every visitor regardless of browser.
 
@@ -593,10 +602,10 @@ This is browser-based and read-only. The PTA calendar must be **public**. Any bo
    Same Settings page → "Integrate calendar" → copy the **Calendar ID** (looks like `abc123@group.calendar.google.com` or just the PTA Gmail address).
 
 3. **Create a browser-safe API key** (takes ~2 min)
-   - [console.cloud.google.com](https://console.cloud.google.com) → your existing "Roxboro PTA Hub" project → APIs &amp; Services → Credentials
-   - "+ Create Credentials" → **API key** (this is different from the OAuth key — no user sign-in required)
+   - [console.cloud.google.com/apis/credentials](https://console.cloud.google.com/apis/credentials) → your existing "Roxboro PTA Hub" project
+   - "+ Create Credentials" → **API key** (this is different from the OAuth client below — no user sign-in required)
    - Click "Restrict key" → API restrictions → Google Calendar API → Save
-   - Optionally restrict it to your Netlify domain under "Application restrictions"
+   - **Restrict "Application restrictions" → Websites → your Netlify domain.** Not optional: an unrestricted key can be lifted straight out of the published bundle and spent against the PTA's quota. Verified live on 2026-08-09 — the deployed key was unrestricted and worked from any origin with no referrer sent at all.
 
 4. **Add to `.env`**
    ```
@@ -608,39 +617,55 @@ This is browser-based and read-only. The PTA calendar must be **public**. Any bo
 
 > **Category tagging:** Google Calendar has no category field. Add a hashtag to a calendar event's description to assign a hub category: `#fundraising`, `#community`, `#enrichment`, `#teacher`, `#governance`, or `#events`. Events without a tag are filed under "Community."
 
-### Part B — Google Drive &amp; Python Tools (~20 min, one time)
+### Part B — Google Drive public folder, browser-side (~10 min, one time)
 
-Only needed if you want to use `drive_sync.py`. Not required for the calendar sync above.
+Powers the 📁 Drive-synced files on the `/exec` Documents page (`src/lib/driveFiles.js`) and, eventually, a public-facing view of the same folder. Same no-OAuth pattern as Part A: a restricted API key reading a folder that's been explicitly shared with the world — nobody signs in, ever.
 
-1. **Create a Google Cloud project** (skip if already done for Part A)
-   [console.cloud.google.com](https://console.cloud.google.com) → New Project → "Roxboro PTA Hub" → Create.
+1. **Enable the Drive API** (skip if already on) — [console.cloud.google.com/apis/library/drive.googleapis.com](https://console.cloud.google.com/apis/library/drive.googleapis.com) → Enable
 
-2. **Enable APIs**
-   APIs &amp; Services → Library → enable: **Google Drive API** and **Google Calendar API**
+2. **Share a *dedicated* public folder** — not an existing working folder. In the PTA's Drive: right-click a folder made for this → Share → General access → **Anyone with the link → Viewer**. Only ever put files there the board has deliberately decided are public — see [Protecting Emails and Privacy](#protecting-emails-and-privacy).
 
-3. **Create OAuth 2.0 credentials**
-   Credentials → "+ Create Credentials" → OAuth client ID → Application type: **Desktop app** → "PTA Hub CLI" → Create
-   → Download JSON → save as `.google_credentials.json` in the project root
+3. **Copy its ID** — open the folder, take the string after `/folders/` in the URL.
 
-4. **Add test users**
-   OAuth consent screen → Test users → add the PTA Gmail address
+4. **Create and restrict the key** — Credentials → + Create Credentials → API key (a separate key from Part A's, so their restrictions stay independent):
+   - API restrictions → **Google Drive API** only
+   - Application restrictions → Websites → your Netlify domain, **and for local testing:** `http://localhost:5173/*` (dev server) and `http://localhost:4173/*` (`blam shots` / preview) — easy to forget, and the failure is a silent "Requests from referer … are blocked" that only shows up in the browser console.
 
-5. **Set environment variables**
+5. **Add to `.env`, and in Netlify too:**
+   ```
+   VITE_GOOGLE_DRIVE_API_KEY=your-key-here
+   VITE_GOOGLE_DRIVE_PUBLIC_FOLDER_ID=your-folder-id-here
+   ```
+   **Both vars need the `VITE_` prefix** — Vite only exposes `VITE_`-prefixed vars to browser code (`import.meta.env`). Without it, the feature fails with no error at all: no console warning, no build failure, just a page that never shows the synced files. This bit this exact project on 2026-08-09.
+
+### Part C — Google Drive &amp; Sheets, Python tools (~15 min, one time)
+
+Only needed for tools that read the PTA's *private* Drive/Sheets as a signed-in user — today that's [Sheets Pull](#-sheets-pull--download-a-google-sheet-as-csv). Not required for Parts A or B above, which use plain API keys and no sign-in.
+
+> **Application type must be "Desktop app."** `tools/lib/google.py` uses `InstalledAppFlow`, which authenticates through a loopback redirect and builds the flow directly from `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` — there is no downloaded credentials file to save anywhere. A **Web application** client is the wrong type here — it's the one that asks for *Authorized JavaScript origins* and *redirect URIs*, neither of which this flow has any use for. If Google is asking you for a JavaScript origin, back up and change the application type.
+
+1. **Enable APIs** (skip any already on) — [Drive API](https://console.cloud.google.com/apis/library/drive.googleapis.com) and [Sheets API](https://console.cloud.google.com/apis/library/sheets.googleapis.com)
+
+2. **Create the OAuth client** — [console.cloud.google.com/auth/clients](https://console.cloud.google.com/auth/clients) → Create Client → Application type: **Desktop app** → name it "PTA Hub CLI" → Create. Copy the **Client ID** and **Client secret** from the dialog — that's it, no file to download.
+
+   *(Google restructured this screen in 2024 — the old "OAuth consent screen" menu item is gone. It's now **Google Auth Platform**, split into Branding / Audience / Clients tabs. If your console still shows the old single-page layout, these steps still apply, just under the older label.)*
+
+3. **Add test users** — [console.cloud.google.com/auth/audience](https://console.cloud.google.com/auth/audience) → Test users → Add → the PTA Gmail address. While the app is in "Testing" mode, only listed accounts can complete sign-in, and Google's error for this doesn't say so — it just looks broken.
+
+4. **Set environment variables** (local machine only — do **not** add these to Netlify; the site build has no use for them):
    ```
    GOOGLE_CLIENT_ID=your-client-id.apps.googleusercontent.com
    GOOGLE_CLIENT_SECRET=your-client-secret
-   GOOGLE_DRIVE_FOLDER_ID=folder-id-from-drive-url
    ```
-   The folder ID is the long string at the end of a Drive folder URL.
 
-6. **First run — authenticate**
+5. **First run — authenticate:**
    ```bash
    source venv/bin/activate
-   python tools/drive_sync.py --folder docs/
+   blam tools sheets --sheet-id <a sheet id from the PTA Drive> --out data/test.csv
    ```
-   A browser window opens; sign in with the PTA Google account. The token is saved locally — you won't need to do this again.
+   A browser window opens; sign in with the **PTA** Google account. The token caches to `data/.google-token.json` (gitignored), so consent happens once per machine. Scopes are read-only Drive + Sheets — see `DEFAULT_SCOPES` in `tools/lib/google.py`.
 
-> **Security:** Never commit `.env` or `.google_credentials.json`. Both are in `.gitignore`. Transfer them via USB, AirDrop, or encrypted means — not Slack or plain email.
+> **Security:** Never commit `.env`. It's in `.gitignore`. Transfer credentials via USB, AirDrop, or encrypted means — not Slack or plain email.
 
 ---
 
@@ -805,17 +830,19 @@ To update the in-app budget display, edit the `budgetLines` array in `src/lib/st
 
 ## Environment Variables
 
-Copy `.env.example` → `.env` (never commit `.env`). Python tools read it through `tools/lib/config.py`; a missing required value produces instructions, not a traceback.
+Copy `.env.example` → `.env` (never commit `.env`) — **it's the source of truth now**, with a verified setup link and step-by-step for every variable below, kept current as of 2026-08-09. Python tools read `.env` through `tools/lib/config.py`; a missing required value produces instructions, not a traceback. Vite-prefixed (`VITE_`) vars additionally need setting in **Netlify → Project configuration → Environment variables**, because they're baked into the bundle at build time — `.env` alone only covers your own machine, and a missing one there fails *silently*, not with an error.
 
-| Variable | Purpose | Required |
-|----------|---------|----------|
-| `VITE_GOOGLE_CALENDAR_ID` | PTA Google Calendar ID (for live Events sync) | Calendar sync |
-| `VITE_GOOGLE_CALENDAR_API_KEY` | Browser-safe API key (Calendar must be public) | Calendar sync |
-| `GOOGLE_CLIENT_ID` | Google OAuth app ID | `sheets_pull.py`, any Google tool |
-| `GOOGLE_CLIENT_SECRET` | Google OAuth secret | `sheets_pull.py`, any Google tool |
-| `GOOGLE_DRIVE_FOLDER_ID` | Target Drive folder | Reserved — no tool uses this yet |
-| `SMTP_HOST` / `SMTP_PORT` | Email server | Newsletter tools |
-| `SMTP_USER` / `SMTP_PASS` | Email credentials | Newsletter tools |
+| Variable | Purpose | Set up in | Also set in Netlify? |
+|----------|---------|-----------|:---:|
+| `VITE_GOOGLE_CALENDAR_ID` | Public PTA Google Calendar ID | [Google Setup → Part A](#part-a--google-calendar-live-sync-events-page-10-min) | ✅ |
+| `VITE_GOOGLE_CALENDAR_API_KEY` | Browser-safe key, restricted to Calendar API + this site | [Part A](#part-a--google-calendar-live-sync-events-page-10-min) | ✅ |
+| `VITE_GOOGLE_DRIVE_API_KEY` | Browser-safe key, restricted to Drive API + this site | [Part B](#part-b--google-drive-public-folder-browser-side-10-min-one-time) | ✅ |
+| `VITE_GOOGLE_DRIVE_PUBLIC_FOLDER_ID` | The Drive folder shared "Anyone with the link" | [Part B](#part-b--google-drive-public-folder-browser-side-10-min-one-time) | ✅ |
+| `GOOGLE_CLIENT_ID` | Desktop-app OAuth client ID | [Part C](#part-c--google-drive--sheets-python-tools-15-min-one-time) | — Python-only |
+| `GOOGLE_CLIENT_SECRET` | Desktop-app OAuth client secret | [Part C](#part-c--google-drive--sheets-python-tools-15-min-one-time) | — Python-only |
+| `GOOGLE_DRIVE_FOLDER_ID` | Reserved for a future Python tool | *(nothing reads this yet — don't confuse with the `PUBLIC_FOLDER_ID` above, a different folder with a different trust model)* | — |
+
+**Removed 2026-08-09:** `SMTP_HOST`/`SMTP_PORT`/`SMTP_USER`/`SMTP_PASS`. Verified via repo-wide search that no tool or page ever read them — a leftover from a pre-Brevo email design that was never built. Keeping them would have sent the next person hunting for Gmail app-password credentials that power nothing. If email-sending gets built, it's Brevo's API key behind a Netlify Function (see [Possible Future Enhancements](#possible-future-enhancements)), not SMTP.
 
 ---
 
@@ -827,7 +854,9 @@ A few things were deliberately built as clearly-marked placeholders rather than 
 |---|---|---|
 | Dues payment button is disabled | `src/routes/public/Dues.svelte` | Pick a platform (GiveBacks, Ohio PTA MemberHub, etc.), then swap in a real link |
 | Contact form isn't wired to an inbox yet | Netlify dashboard → Forms → notifications | The form ships with the site, but submissions go nowhere until someone sets the notification address in Netlify. **Do this before launch or messages are lost silently.** Deliberately not in the code — see [Protecting Emails and Privacy](#protecting-emails-and-privacy) |
-| PTA Gmail address is published as the Calendar's id | `VITE_GOOGLE_CALENDAR_ID` | Move events to a *secondary* calendar on the same Google account; its id is opaque (`c_…@group.calendar.google.com`), so the shared address stops shipping in the bundle. ~10 minutes, no code change beyond `.env`. **More urgent since the subscribe links shipped** — the id is now inside a link a family can copy and inside every printed QR card, not just the JS bundle. Do this before any flyer is printed, or the flyers encode the old address |
+| ~~PTA Gmail address is published as the Calendar's id~~ **Resolved 2026-08-09** | `VITE_GOOGLE_CALENDAR_ID` | **Board decision: publishing it is fine.** It's the organisation's own inbox, meant to be reachable, and Gmail filters what scrapers send it. The earlier plan to move to a secondary calendar for privacy no longer applies — see [Protecting Emails and Privacy](#protecting-emails-and-privacy) for the one operational reason a secondary calendar is still worth considering |
+| Google Calendar API key is unrestricted | Google Cloud Console → Credentials | Verified unrestricted on 2026-08-09: the key works from any origin with no referrer, and it now ships in the live bundle. Restrict it to `roxelpta.netlify.app/*` (plus the custom domain once registered) so it can't be spent against the PTA's quota from elsewhere |
+| `roxelpta.org` is unregistered | Any registrar | Confirmed 2026-08-09 — the `.ORG` registry returns "Domain not found", with no NS/A/MX. A previous board let it lapse and it has fully dropped; it was not taken by anyone and there is nothing to recover. Re-register it (~$12–15/yr) **on the PTA's own Google account** ([Whose Account?](#whose-account-the-ptas-not-an-individuals)), turn on auto-renew and registrar lock, then point it at Netlify and update the absolute URLs in `index.html`'s `og:` tags. Put the renewal on the board handoff checklist — a lapsed auto-renew on a departing officer's card is exactly how it was lost |
 | Officer personal emails aren't *displayed* publicly — but they are in the shipped JS bundle | `ptaContact` / `members` in `src/lib/stores.js`; display in `src/routes/public/Contact.svelte` | Not displaying them is intentional, but it is not concealment — see [What Actually Ships](#what-actually-ships). Before launch, remove any personal email from `stores.js` that the board hasn't agreed to publish, and use role addresses on the PTA domain instead |
 | Google Calendar API key is public in the bundle | `VITE_GOOGLE_CALENDAR_API_KEY`, inlined at build | Expected (read-only, public calendar), but restrict the key by HTTP referrer in Google Cloud Console so it can't be used against the PTA's quota from elsewhere |
 | About page mission/history blurb is placeholder copy | `src/routes/public/About.svelte` | Board should review and replace with the PTA's actual mission statement/history; clearly flagged with a TODO comment and an on-page note, same pattern as the Dues placeholder |
@@ -909,7 +938,11 @@ It scans the **percent-decoded** text as well as the raw text. A URL carries an 
 
 Nothing in the build trips this today: the calendar subscribe links encode the id in the browser at runtime, so `dist/` still holds the plain form. The hole was found while building those links and closed because the *next* encoded address is the one nobody would think to look for — a hardcoded `mailto`-style URL, a prefilled form link, an analytics parameter.
 
-It found three things on its first run that manual review had missed. Two were harmless placeholders. The third is a genuine one worth fixing: the Google Calendar is identified by `roxelpta@gmail.com`, which is therefore compiled into the bundle. It's the PTA's shared inbox rather than anyone's personal address, and the calendar is already public — but moving the events to a **secondary calendar** on the same account would give it an opaque id (`c_…@group.calendar.google.com`) and stop publishing the address at all. Tracked in [Before Real Launch](#before-real-launch).
+It found three things on its first run that manual review had missed. Two were harmless placeholders. The third was the Google Calendar's id, `roxelpta@gmail.com`, compiled into the bundle.
+
+**The board decided on 2026-08-09 that publishing that address is fine** — it's the organisation's own inbox, it's meant to be reachable, and Gmail filters what a scraper sends it. It's now a deliberate, documented exception in `tools/privacy_allowlist.txt`, not a deferred fix. Don't re-litigate it.
+
+Note what the decision does and doesn't cover. It's about the *address*. There's a separate, operational reason a **secondary calendar** (opaque id `c_…@group.calendar.google.com`) is still worth ten minutes: the site publishes whatever calendar that id names, so if it's the account's *default* calendar, anything anyone ever drops on it — a dentist appointment, a personal reminder — is published to the public site. A dedicated calendar means only things deliberately put there are public. That's a housekeeping argument, not a privacy-of-address one, and it isn't blocking anything.
 
 **Anything genuinely private needs real access control**, which needs server-side verification — see the `/exec` auth item in [Possible Future Enhancements](#possible-future-enhancements).
 
@@ -928,7 +961,7 @@ It found three things on its first run that manual review had missed. Two were h
 | A free tier changes, or a service is swapped | [Appendix: Technical Alternatives](#appendix-technical-alternatives-vendor-watch) — write the case up, then bump its `last-reviewed` marker |
 | Anything touches contact details or `stores.js` | Run `blam privacy`. If it fails, fix the source — allowlist only with a written reason ([Protecting Emails and Privacy](#protecting-emails-and-privacy)) |
 | A new third-party service is adopted | [Integration Policy — Need → Free Tool Map](#need--free-tool-map) |
-| A new `.env` variable is required | [Environment Variables](#environment-variables) — **and add it in Netlify → Site configuration → Environment variables**, or the deployed build silently ships without it |
+| A new `.env` variable is required | [Environment Variables](#environment-variables) and `.env.example` (which now carries the verified setup steps) — **and add it in Netlify → Project configuration → Environment variables** if it's `VITE_`-prefixed, or the deployed build silently ships without it |
 | Branding, the site name, or the mascot changes | Run `blam tools og` and commit `static/og-image.png` ([Social Image](#-social-image--the-card-people-see-when-the-site-is-texted)) · mascot geometry lives in `tools/lib/mascot.py` |
 | Deployment or hosting changes | [Publishing to Netlify](#publishing-to-netlify) |
 | Architecture decisions are made | [Integration Policy](#integration-policy--no-new-infrastructure-rule) · [Tech Stack](#tech-stack) |
@@ -940,8 +973,8 @@ It found three things on its first run that manual review had missed. Two were h
 
 **Standing rule for Claude:** After completing any task that adds a tool, page, integration, or policy, check whether the README needs updating and do it in the same response. Do not leave the README stale.
 
-**Length budget:** Keep this file under ~2000 lines (`wc -l README.md`). It's ~945 lines as of this update. If a change would push it over, trim first — tighten prose, drop redundant examples, or move deep one-time-setup detail into a linked file under `docs/` with a short pointer left here — rather than let it grow unbounded. Every `blam` session checks this as its last step (see `.claude/skills/blam.md`).
+**Length budget:** Keep this file under ~2000 lines (`wc -l README.md`). It's ~980 lines as of this update. If a change would push it over, trim first — tighten prose, drop redundant examples, or move deep one-time-setup detail into a linked file under `docs/` with a short pointer left here — rather than let it grow unbounded. Every `blam` session checks this as its last step (see `.claude/skills/blam.md`).
 
 ---
 
-*Last updated: August 2026 (blam 2 — calendar subscribe links on `/calendar`, `blam tools qr` printable QR card with the tiger mascot, `blam tools og` + link-preview meta tags, shared mascot geometry, percent-decoding fix in `blam privacy`) · Roxboro Elementary PTA, Cleveland Heights, OH · EIN 34-6559674*
+*Last updated: August 2026 (blam 2 — calendar subscribe links on `/calendar`, `blam tools qr` printable QR card with the tiger mascot, `blam tools og` + link-preview meta tags, shared mascot geometry, percent-decoding fix in `blam privacy`; board decision to publish the PTA inbox, and `roxelpta.org` confirmed unregistered; Google Drive public-folder sync on the Documents page, `.env.example` rewritten with verified setup steps for every variable, dead `SMTP_*` vars removed, `blam shots`' IPv6 readiness-check bug fixed) · Roxboro Elementary PTA, Cleveland Heights, OH · EIN 34-6559674*

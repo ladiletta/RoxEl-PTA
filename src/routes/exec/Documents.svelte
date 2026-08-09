@@ -1,5 +1,7 @@
 <script>
+  import { onMount } from 'svelte'
   import { documents } from '$lib/stores.js'
+  import { fetchDriveFiles, mergeDriveDocuments } from '$lib/driveFiles.js'
 
   const CATEGORIES = ['Minutes', 'Budget & Finance', 'Forms', 'Legal & Compliance', 'Sign-Ups & Rosters', 'Governance', 'Other']
   const catBadge = {
@@ -26,6 +28,23 @@
   let filterYear = 'All'
   let showForm   = false
 
+  // Google Drive sync state — same pattern as gcal sync on the Events page.
+  let driveFiles   = []
+  let driveLoading = false
+  let driveError   = null
+
+  onMount(async () => {
+    driveLoading = true
+    try {
+      driveFiles = await fetchDriveFiles()
+    } catch (err) {
+      driveError = err.message
+      console.error('Google Drive sync failed:', err)
+    } finally {
+      driveLoading = false
+    }
+  })
+
   const blankDoc = () => ({ title: '', category: CATEGORIES[0], date: '', url: '', notes: '', year: '2025-26' })
   let form = blankDoc()
 
@@ -39,9 +58,10 @@
     if (confirm('Remove this document?')) documents.update(list => list.filter(d => d.id !== id))
   }
 
-  $: years = ['All', ...new Set($documents.map(d => d.year).filter(Boolean))]
+  $: allDocuments = mergeDriveDocuments($documents, driveFiles)
+  $: years = ['All', ...new Set(allDocuments.map(d => d.year).filter(Boolean))]
 
-  $: filtered = $documents.filter(d => {
+  $: filtered = allDocuments.filter(d => {
     const matchCat  = filterCat  === 'All' || d.category === filterCat
     const matchYear = filterYear === 'All' || d.year     === filterYear
     const matchQ    = !query || d.title.toLowerCase().includes(query.toLowerCase())
@@ -55,7 +75,16 @@
 <div class="page-header">
   <div>
     <h1>Documents</h1>
-    <p class="page-subtitle">{$documents.length} files · Archive & Reference</p>
+    <p class="page-subtitle">
+      {allDocuments.length} files · Archive & Reference
+      {#if driveLoading}
+        <span class="drive-status loading">⟳ Syncing Google Drive…</span>
+      {:else if driveError}
+        <span class="drive-status error" title={driveError}>⚠ Drive sync failed</span>
+      {:else if driveFiles.length > 0}
+        <span class="drive-status ok">📁 {driveFiles.length} from Google Drive</span>
+      {/if}
+    </p>
   </div>
   <button class="btn btn-primary" on:click={() => showForm = !showForm}>
     {showForm ? '✕ Cancel' : '+ Add Document'}
@@ -130,8 +159,13 @@
           <div class="doc-badges">
             <span class="badge {catBadge[doc.category] || 'badge-gray'}">{doc.category}</span>
             {#if doc.year}<span class="badge badge-gray">{doc.year}</span>{/if}
+            {#if doc.source === 'drive'}<span class="badge-drive" title="Synced from Google Drive">📁 Drive</span>{/if}
           </div>
-          <button class="btn-icon" title="Remove" on:click={() => removeDoc(doc.id)}>✕</button>
+          {#if doc.source === 'drive'}
+            <span class="drive-readonly-hint" title="Edit this file in Google Drive">Drive ↗</span>
+          {:else}
+            <button class="btn-icon" title="Remove" on:click={() => removeDoc(doc.id)}>✕</button>
+          {/if}
         </div>
 
         <h3 class="doc-title">
@@ -217,4 +251,34 @@
   .doc-notes { font-size: 0.8rem; color: var(--color-text-muted); margin: 0; line-height: 1.4; }
 
   .doc-open { margin-top: auto; align-self: flex-start; }
+
+  /* ── Google Drive sync — mirrors .gcal-status/.badge-gcal on Events.svelte ── */
+  .drive-status {
+    display: inline-block;
+    font-size: .72rem;
+    font-weight: 600;
+    margin-left: .6rem;
+    padding: .1rem .45rem;
+    border-radius: 999px;
+    vertical-align: middle;
+  }
+  .drive-status.loading { background: #DEEBFF; color: #0052CC; }
+  .drive-status.error   { background: #FFEBE6; color: #BF2600; cursor: default; }
+  .drive-status.ok      { background: #E3FCEF; color: #006644; }
+
+  .badge-drive {
+    background: #E3FCEF;
+    color: #006644;
+    font-size: .68rem;
+    font-weight: 700;
+    padding: .15rem .45rem;
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+  .drive-readonly-hint {
+    font-size: .68rem;
+    color: var(--color-text-muted);
+    white-space: nowrap;
+    align-self: flex-start;
+  }
 </style>

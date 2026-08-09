@@ -78,8 +78,8 @@ class TestBuildCard:
 
     def test_prints_the_title_and_caption_but_never_the_url(self):
         """
-        The calendar id is an address until the board moves to a secondary
-        calendar, so it belongs in the squares and nowhere else on the card.
+        A feed URL is not something anyone wants to read off a flyer, so it
+        belongs in the squares and nowhere else on the card.
         """
         card = build_card(FIXTURE_URL, "Roxboro PTA", "Scan to subscribe")
         strings = [s.text for s in card.contents if hasattr(s, "text")]

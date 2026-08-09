@@ -9,9 +9,10 @@
  * Subscribing is not the same as downloading. These URLs point at a live feed,
  * so events the board adds later show up in a family's calendar on their own.
  *
- * Nothing here renders the URL as text on purpose: the calendar id is an email
- * address until someone moves the events to a secondary calendar (README ->
- * Before Real Launch), so it travels in an href, never in visible copy.
+ * The calendar id is the PTA's shared inbox, which the board decided on
+ * 2026-08-09 is fine to publish (README -> Protecting Emails and Privacy). The
+ * URL still never gets rendered as visible text, for the plainer reason that a
+ * feed URL is not something anyone wants to read — it belongs in an href.
  */
 
 const CALENDAR_ID = import.meta.env.VITE_GOOGLE_CALENDAR_ID
