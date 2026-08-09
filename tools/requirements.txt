@@ -30,4 +30,5 @@ reportlab>=4.2.0
 
 # ── UI screenshot / testing ──
 playwright>=1.44.0           # Headless browser (run: playwright install chromium)
+Pillow>=12.2.0                # Screenshot baseline diffing (ImageChops) — tools/screenshot.py
 pytest>=8.0.0                # Test suite for tools/ — run via `blam test`

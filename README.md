@@ -488,7 +488,7 @@ the gate before pushing.
 | **Vitest** | Pure logic in `src/lib/` — event merging and date math, member grouping, Google Calendar mapping, calendar subscribe URLs, Drive file mapping/merging, route-manifest integrity | `src/lib/*.test.js` |
 | **pytest** | The shared tool layer (`tools/lib/`), PDF extraction, the privacy audit, the QR card, the mascot geometry and social image, the vendor-watch scheduler, and the `blam` natural-language command resolver | `tools/tests/` |
 
-Currently 118 Vitest + 150 pytest tests, running in about 14 seconds together.
+Currently 118 Vitest + 179 pytest tests, running in about 14 seconds together.
 
 **What's worth testing here.** These are the places where being wrong is quiet
 rather than loud — a Google all-day event that renders as a two-day range, a
@@ -496,7 +496,8 @@ past officer who never drops off the public list, a QR code that encodes a
 subtly wrong URL and still prints perfectly, a Drive file that duplicates one
 already pasted in by hand, a new page that's navigable but never
 screenshotted. Component rendering is deliberately *not* covered yet; `blam
-shots` is the visual check.
+shots` is the visual check, and since 2026-08-09 it also diffs each run
+against a saved baseline — see [Screenshots as the visual check](#screenshots-as-the-visual-check).
 
 **`blam shots` itself had a silent failure mode, found and fixed 2026-08-09:**
 its server-readiness check only ever tried IPv4 `127.0.0.1`, and Vite's
@@ -519,6 +520,8 @@ venv/bin/python -m pytest tools/tests -q    # just the tools suite
 blam shots                      # desktop, every page
 blam shots --viewport both      # desktop + mobile — checks the collapsed sidebar
 blam shots --page calendar      # one page
+blam shots --update-baseline    # accept this run as the new baseline
+blam shots --no-diff            # skip the baseline comparison
 open screenshots/index.html     # contact sheet: every page, one browser tab
 ```
 
@@ -528,6 +531,25 @@ is already running on `:4173` it uses that instead of starting its own.
 
 Check mobile after any nav or layout change: the public site gets real phone
 traffic from parents, and the sidebar becomes a drawer under 720px.
+
+**Baseline diffing.** If `screenshots/baseline/<viewport>/` holds a prior run
+(created with `--update-baseline`), every subsequent `blam shots` compares
+each new screenshot against it — pixel deltas below a small noise floor
+(anti-aliasing/PNG-reencode jitter) don't count, and the aggregate percentage
+still has to clear `--diff-threshold` (default 0.1%) before a page is called
+"changed". Changed pages get a diff image at `screenshots/diff/<viewport>/`
+and a badge + link on the contact sheet; unchanged pages just get a quiet
+"unchanged" badge. `screenshots/` is entirely gitignored, so a baseline is
+local to your machine, not a committed golden set — and this is a *review
+aid*, not a gate: it never changes `blam shots`' exit code, and `blam
+preflight` doesn't run `shots` at all. Pixel diffing is too sensitive to
+font rendering across machines to safely hard-fail a build on; the point is
+to make "look at the contact sheet" fast, not to automate it away.
+
+One known, harmless source of diff noise: `exec-dashboard`'s time-of-day
+greeting (`new Date().getHours()`) changes the page's text depending on when
+you run `blam shots`, so it can show up as "changed" with zero code change.
+`blam shots` prints a note when that happens.
 
 ---
 
@@ -834,7 +856,7 @@ This exists because the route list used to be written out three times, so a new 
 | Hosting | [Netlify](https://netlify.com) (free tier), config in `netlify.toml` |
 | Site tests | [Vitest](https://vitest.dev/) — reuses `vite.config.js`, node environment, `src/lib/*.test.js` |
 | Tool tests | [pytest](https://docs.pytest.org/) — `tools/tests/` |
-| Screenshots | [Playwright](https://playwright.dev/) via `tools/screenshot.py` (manages its own preview server) |
+| Screenshots | [Playwright](https://playwright.dev/) via `tools/screenshot.py` (manages its own preview server); [Pillow](https://python-pillow.org/) for baseline diffing |
 | Python | 3.13 via Homebrew; project-local `venv/` |
 
 **Version note:** Vitest is pinned to 3.x because Vitest 4 requires Vite ≥6, and Vite can't move here until the Svelte 5 migration (see [Possible Future Enhancements](#possible-future-enhancements)). `pandas` is pinned to ≥3.0 — pandas 3 made copy-on-write the default and gave strings a real `str` dtype, so 2.x behaves differently enough to matter.
@@ -897,7 +919,6 @@ A few things were deliberately built as clearly-marked placeholders rather than 
 | ~~PTA Gmail address is published as the Calendar's id~~ **Resolved 2026-08-09** | `VITE_GOOGLE_CALENDAR_ID` | **Board decision: publishing it is fine.** It's the organisation's own inbox, meant to be reachable, and Gmail filters what scrapers send it. The earlier plan to move to a secondary calendar for privacy no longer applies — see [Protecting Emails and Privacy](#protecting-emails-and-privacy) for the one operational reason a secondary calendar is still worth considering |
 | Google Calendar API key is unrestricted | Google Cloud Console → Credentials | Verified unrestricted on 2026-08-09: the key works from any origin with no referrer, and it now ships in the live bundle. Restrict it to `roxelpta.netlify.app/*` (plus the custom domain once registered) so it can't be spent against the PTA's quota from elsewhere |
 | `roxelpta.org` is unregistered | Any registrar | Confirmed 2026-08-09 — the `.ORG` registry returns "Domain not found", with no NS/A/MX. A previous board let it lapse and it has fully dropped; it was not taken by anyone and there is nothing to recover. Re-register it (~$12–15/yr) **on the PTA's own Google account** ([Whose Account?](#whose-account-the-ptas-not-an-individuals)), turn on auto-renew and registrar lock, then point it at Netlify and update the absolute URLs in `index.html`'s `og:` tags. Put the renewal on the board handoff checklist — a lapsed auto-renew on a departing officer's card is exactly how it was lost |
-| Officer personal emails aren't *displayed* publicly — but they are in the shipped JS bundle | `ptaContact` / `members` in `src/lib/stores.js`; display in `src/routes/public/Contact.svelte` | Not displaying them is intentional, but it is not concealment — see [What Actually Ships](#what-actually-ships). Before launch, remove any personal email from `stores.js` that the board hasn't agreed to publish, and use role addresses on the PTA domain instead |
 | Google Calendar API key is public in the bundle | `VITE_GOOGLE_CALENDAR_API_KEY`, inlined at build | Expected (read-only, public calendar), but restrict the key by HTTP referrer in Google Cloud Console so it can't be used against the PTA's quota from elsewhere |
 | About page mission/history blurb is placeholder copy | `src/routes/public/About.svelte` | Board should review and replace with the PTA's actual mission statement/history; clearly flagged with a TODO comment and an on-page note, same pattern as the Dues placeholder |
 
@@ -921,7 +942,7 @@ Not built yet — noted here so the idea isn't lost, not because it's scheduled:
 
 - **Upgrade Svelte 4 → 5 (and Vite 5 → 8).** These move together: `vite-plugin-svelte` ≥4 requires Svelte 5, and Vite ≥6 requires that plugin. Svelte 5 still compiles Svelte 4 syntax and ships a migration script (`npx sv migrate svelte-5`), so it can be incremental; `src/main.js` needs `mount()` instead of `new App()`. **The blocker to check first: `svelte-routing` has no Svelte 5 release** (latest is 2.13.0), and the whole [Routing Architecture](#routing-architecture) depends on it — if it doesn't work under Svelte 5, this becomes a router swap too. Take a `blam shots --viewport both` baseline before starting and diff the contact sheets after.
 
-- **Deliberately deferred from the testing foundation:** Svelte *component* tests (only pure logic in `src/lib/` is covered today — `blam shots` is the visual check), and visual-regression diffing that compares a screenshot run against a stored baseline instead of relying on someone looking.
+- **Deliberately deferred from the testing foundation:** Svelte *component* tests — only pure logic in `src/lib/` is covered today; `blam shots` is the visual check, and since 2026-08-09 it also diffs against a saved baseline (see [Screenshots as the visual check](#screenshots-as-the-visual-check)).
 
 ---
 
@@ -1013,8 +1034,8 @@ Note what the decision does and doesn't cover. It's about the *address*. There's
 
 **Standing rule for Claude:** After completing any task that adds a tool, page, integration, or policy, check whether the README needs updating and do it in the same response. Do not leave the README stale.
 
-**Length budget:** Keep this file under ~2000 lines (`wc -l README.md`). It's ~980 lines as of this update. If a change would push it over, trim first — tighten prose, drop redundant examples, or move deep one-time-setup detail into a linked file under `docs/` with a short pointer left here — rather than let it grow unbounded. Every `blam` session checks this as its last step (see `.claude/skills/blam.md`).
+**Length budget:** Keep this file under ~2000 lines (`wc -l README.md`). It's ~1040 lines as of this update. If a change would push it over, trim first — tighten prose, drop redundant examples, or move deep one-time-setup detail into a linked file under `docs/` with a short pointer left here — rather than let it grow unbounded. Every `blam` session checks this as its last step (see `.claude/skills/blam.md`).
 
 ---
 
-*Last updated: August 2026 (blam 2 — calendar subscribe links on `/calendar`, `blam tools qr` printable QR card with the tiger mascot, `blam tools og` + link-preview meta tags, shared mascot geometry, percent-decoding fix in `blam privacy`; board decision to publish the PTA inbox, and `roxelpta.org` confirmed unregistered; Google Drive public-folder sync on the Documents page, `.env.example` rewritten with verified setup steps for every variable, dead `SMTP_*` vars removed, `blam shots`' IPv6 readiness-check bug fixed) · Roxboro Elementary PTA, Cleveland Heights, OH · EIN 34-6559674*
+*Last updated: August 2026 (blam 3 — baseline visual-regression diffing for `blam shots`: `--update-baseline`/`--no-diff`/`--diff-threshold`, per-page diff images and contact-sheet badges, Pillow added as a direct dependency; stale "officer personal emails in the bundle" row removed from Before Real Launch, since resolved; blam 2 — calendar subscribe links on `/calendar`, `blam tools qr` printable QR card with the tiger mascot, `blam tools og` + link-preview meta tags, shared mascot geometry, percent-decoding fix in `blam privacy`; board decision to publish the PTA inbox, and `roxelpta.org` confirmed unregistered; Google Drive public-folder sync on the Documents page, `.env.example` rewritten with verified setup steps for every variable, dead `SMTP_*` vars removed, `blam shots`' IPv6 readiness-check bug fixed) · Roxboro Elementary PTA, Cleveland Heights, OH · EIN 34-6559674*
