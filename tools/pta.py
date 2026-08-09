@@ -58,6 +58,16 @@ TOOLS = {
         "Download a Google Sheet (e.g. Form responses) as a CSV",
         "blam tools sheets --sheet-id 1AbC…xyz --out data/rsvps.csv",
     ),
+    "qr": (
+        "qr_poster",
+        "Printable QR card that subscribes a phone to the PTA calendar",
+        "blam tools qr --format svg",
+    ),
+    "og": (
+        "og_image",
+        "Regenerate the share image texted links show (static/og-image.png)",
+        "blam tools og",
+    ),
     "shots": (
         "screenshot",
         "Screenshot every page of the website (same as `blam shots`)",

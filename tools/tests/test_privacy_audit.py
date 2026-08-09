@@ -60,6 +60,34 @@ class TestScanText:
         found = scan_text("roxelpta@gmail.com and someone@private.net", allowed)
         assert [v for _, v in found] == ["someone@private.net"]
 
+    def test_catches_an_address_percent_encoded_into_a_url(self):
+        """
+        The hole this closes: an address inside a URL has no literal '@' for
+        the email pattern to find, so before decoding was added this scanned
+        completely clean. Nothing in the build encodes an address today — the
+        subscribe links do it in the browser — which is exactly why the gate
+        needs to hold on its own rather than on someone remembering.
+        """
+        found = scan_text(
+            'href="https://calendar.google.com/calendar/ical/'
+            'someone%40private.net/public/basic.ics"',
+            set(),
+        )
+        assert ("email address", "someone@private.net") in found
+
+    def test_an_allowlisted_address_stays_allowlisted_when_encoded(self):
+        """Otherwise every encoded form would need its own allowlist line."""
+        allowed = {"roxelpta@gmail.com"}
+        assert scan_text("ical/roxelpta%40gmail.com/public/basic.ics", allowed) == []
+
+    def test_reports_an_encoded_address_once_even_when_the_raw_form_is_present(self):
+        found = scan_text("someone@private.net and someone%40private.net", set())
+        assert found == [("email address", "someone@private.net")]
+
+    def test_decoding_does_not_invent_findings_in_ordinary_text(self):
+        # '%' is a modulo operator and a CSS unit; decoding must stay quiet.
+        assert scan_text("width:100%;a=b%c;progress 50% done", set()) == []
+
     def test_clean_text_produces_nothing(self):
         assert scan_text("Roxboro Elementary PTA — Cleveland Heights, OH", set()) == []
 

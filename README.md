@@ -213,7 +213,7 @@ The shared `Sidebar.svelte` (`src/lib/components/Sidebar.svelte`) collapses to a
 | Page | What it's for |
 |------|-----------------|
 | 🏠 **Home** | Mission blurb, the next upcoming event, and quick links to the 4 sections below |
-| 📅 **Calendar** | Every upcoming event, filterable by category. Syncs live from the PTA Google Calendar (🗓 GCal badge). |
+| 📅 **Calendar** | Every upcoming event, filterable by category. Syncs live from the PTA Google Calendar (🗓 GCal badge). Ends with a **Never miss an event** card — Apple/Outlook, Google Calendar, and copy-the-feed buttons that subscribe a family to the live calendar (`src/lib/subscribe.js`). Hides itself entirely if no calendar is configured. Printable version: [Calendar QR](#-calendar-qr--printable-subscribe-code). |
 | 🙋 **Volunteer** | Open volunteer roles (auto-pulled from projects with no lead assigned yet), active committees, and a link to SignUpGenius |
 | 💳 **Pay Dues** | Why dues matter + a payment link — **currently a placeholder**, see the TODO comment in `src/routes/public/Dues.svelte` |
 | ℹ️ **About** | Mission blurb (placeholder — see [Before Real Launch](#before-real-launch)), the Executive Board officer roles (one Vice President card covers the bylaws' "up to two VPs") with current holder pulled live from `members.js`, and every active committee with a description, current lead (if any), and a "Get Involved" mailto CTA. Committee descriptions live on the `committees` objects in `stores.js`; officer descriptions are the separate `officerRoles` export — edit either there. |
@@ -336,6 +336,48 @@ python tools/roster_import.py --input data/members.xlsx --output data/members_cl
 python tools/roster_import.py --input data/members.csv  --output data/members_clean.csv --dry-run
 ```
 
+#### 🔗 Calendar QR — printable subscribe code
+```bash
+# The default: a quarter-page PDF card with the tiger in the middle
+blam tools qr
+
+# Vector, for a designer or a bigger poster
+blam tools qr --format svg --out data/flyer.svg
+
+# Plain code, no mascot · or point it at something else entirely
+blam tools qr --no-logo
+blam tools qr --url https://roxel-pta.netlify.app
+```
+
+Encodes the same public Google Calendar feed the Calendar page's **Never miss an event** buttons hand out, so a family that scans it from a backpack flyer gets a live subscription — events the board adds later appear on their own, with nothing to re-print. Needs `VITE_GOOGLE_CALENDAR_ID` (see [Environment Variables](#environment-variables)); writes to `data/` by default, which is gitignored.
+
+The tiger sits on top of the code, which works because a QR code carries enough redundancy to lose part of itself and still read. `LOGO_FRACTION` and `LEVEL_WITH_LOGO` in `tools/qr_poster.py` share that budget — the mascot covers ~7% of a code rated to lose 30% — and a test fails if they drift apart. **Scan any code yourself before it goes home in three hundred backpacks:** a wrong URL still produces a perfectly valid-looking QR, and nothing on the card reveals the mistake.
+
+No new dependency — reportlab was already here for PDF generation and ships a QR widget. PNG output is deliberately not offered, because reportlab's raster backend would need `rlPyCairo` added; PDF prints and SVG scales.
+
+#### 🖼 Social Image — the card people see when the site is texted
+```bash
+blam tools og                      # rewrites static/og-image.png
+blam tools og --out /tmp/card.png  # somewhere else, to preview first
+```
+
+A link with no `og:image` previews in iMessage as a bare grey bubble with one line of text; with one, it becomes a full-width card. That difference is most of whether a parent taps a link another parent forwarded, so the image is part of the site rather than decoration.
+
+**The output is committed** to `static/og-image.png` and served as a plain static asset — it is *not* generated during the Netlify build, because a deploy shouldn't depend on Python. Regenerate it only when branding changes, then commit the result. Apple and Facebook cache previews hard: a changed image can take days to appear in a thread that already showed the old one.
+
+The tags live in `index.html`. Two rules they have to keep, both enforced by tests in `tools/tests/test_og_image.py`:
+
+- **`og:image` must be an absolute `https://` URL.** Apple and Facebook fetch it from their own servers, where a relative path resolves to nothing. This is the most common reason a preview is silently blank.
+- **The declared `og:image:width`/`height` must match the real file.** They're hardcoded as 1200×630.
+
+**Known limitation:** this is a single-page app and `netlify.toml` rewrites every path to `index.html`, so the tags describe the *site*, not the current route — a texted `/calendar` link previews with the same card as the home page. See [Possible Future Enhancements](#possible-future-enhancements).
+
+#### 🐯 About the tiger
+
+The site draws the mascot as the 🐯 emoji, which doesn't travel — reportlab has no colour-emoji font, so a PDF renders it as a hollow box. Rather than embed the district's own tiger, whose licensing we don't own, `tools/lib/mascot.py` holds the PTA's own, drawn as plain coordinates in one unit-sized space.
+
+It lives there, and not in either tool, because **two tools draw it with two different libraries** — the QR card in reportlab (vector, y-up) and the social image in Pillow (raster, y-down). Written twice it would drift and the two tigers would stop matching. Each tool holds a thin adapter over the shared geometry.
+
 ---
 
 ## Using blam (No AI Needed)
@@ -424,16 +466,17 @@ the gate before pushing.
 
 | Suite | Covers | Lives in |
 |---|---|---|
-| **Vitest** | Pure logic in `src/lib/` — event merging and date math, member grouping, Google Calendar mapping, route-manifest integrity | `src/lib/*.test.js` |
-| **pytest** | The shared tool layer (`tools/lib/`), PDF extraction, the privacy audit, the vendor-watch scheduler, and the `blam` natural-language command resolver | `tools/tests/` |
+| **Vitest** | Pure logic in `src/lib/` — event merging and date math, member grouping, Google Calendar mapping, calendar subscribe URLs, route-manifest integrity | `src/lib/*.test.js` |
+| **pytest** | The shared tool layer (`tools/lib/`), PDF extraction, the privacy audit, the QR card, the mascot geometry and social image, the vendor-watch scheduler, and the `blam` natural-language command resolver | `tools/tests/` |
 
-Currently 79 Vitest + 104 pytest tests, running in about 13 seconds together.
+Currently 92 Vitest + 146 pytest tests, running in about 14 seconds together.
 
 **What's worth testing here.** These are the places where being wrong is quiet
 rather than loud — a Google all-day event that renders as a two-day range, a
-past officer who never drops off the public list, a new page that's navigable
-but never screenshotted. Component rendering is deliberately *not* covered
-yet; `blam shots` is the visual check.
+past officer who never drops off the public list, a QR code that encodes a
+subtly wrong URL and still prints perfectly, a new page that's navigable but
+never screenshotted. Component rendering is deliberately *not* covered yet;
+`blam shots` is the visual check.
 
 ```bash
 blam test                       # everything
@@ -784,7 +827,7 @@ A few things were deliberately built as clearly-marked placeholders rather than 
 |---|---|---|
 | Dues payment button is disabled | `src/routes/public/Dues.svelte` | Pick a platform (GiveBacks, Ohio PTA MemberHub, etc.), then swap in a real link |
 | Contact form isn't wired to an inbox yet | Netlify dashboard → Forms → notifications | The form ships with the site, but submissions go nowhere until someone sets the notification address in Netlify. **Do this before launch or messages are lost silently.** Deliberately not in the code — see [Protecting Emails and Privacy](#protecting-emails-and-privacy) |
-| PTA Gmail address is published as the Calendar's id | `VITE_GOOGLE_CALENDAR_ID` | Move events to a *secondary* calendar on the same Google account; its id is opaque (`c_…@group.calendar.google.com`), so the shared address stops shipping in the bundle. ~10 minutes, no code change beyond `.env` |
+| PTA Gmail address is published as the Calendar's id | `VITE_GOOGLE_CALENDAR_ID` | Move events to a *secondary* calendar on the same Google account; its id is opaque (`c_…@group.calendar.google.com`), so the shared address stops shipping in the bundle. ~10 minutes, no code change beyond `.env`. **More urgent since the subscribe links shipped** — the id is now inside a link a family can copy and inside every printed QR card, not just the JS bundle. Do this before any flyer is printed, or the flyers encode the old address |
 | Officer personal emails aren't *displayed* publicly — but they are in the shipped JS bundle | `ptaContact` / `members` in `src/lib/stores.js`; display in `src/routes/public/Contact.svelte` | Not displaying them is intentional, but it is not concealment — see [What Actually Ships](#what-actually-ships). Before launch, remove any personal email from `stores.js` that the board hasn't agreed to publish, and use role addresses on the PTA domain instead |
 | Google Calendar API key is public in the bundle | `VITE_GOOGLE_CALENDAR_API_KEY`, inlined at build | Expected (read-only, public calendar), but restrict the key by HTTP referrer in Google Cloud Console so it can't be used against the PTA's quota from elsewhere |
 | About page mission/history blurb is placeholder copy | `src/routes/public/About.svelte` | Board should review and replace with the PTA's actual mission statement/history; clearly flagged with a TODO comment and an on-page note, same pattern as the Dues placeholder |
@@ -793,7 +836,9 @@ A few things were deliberately built as clearly-marked placeholders rather than 
 
 Not built yet — noted here so the idea isn't lost, not because it's scheduled:
 
-- **iCal feed + QR code for "add all events to your calendar."** The PTA's Google Calendar is already public, and Google publishes a free `.ics` feed for any public calendar (`https://calendar.google.com/calendar/ical/<calendar-id>/public/basic.ics`) — pointing a QR code at that URL gets one-scan calendar subscription with zero new infrastructure, consistent with the [no-new-infrastructure rule](#integration-policy--no-new-infrastructure-rule). Only worth building custom `.ics` generation if hub-only (non-GCal) events need to be included too.
+- **Include hub-only events in the subscribe feed.** The [subscribe block and QR card](#-calendar-qr--printable-subscribe-code) hand out Google's own `.ics` feed, so events that live only in the hub (added via `/exec` → **+ Add Event**, not in Google Calendar) are not in it. Closing that gap means generating a custom `.ics`, which needs somewhere to serve it from — only worth it if the board actually starts keeping events outside Google Calendar.
+
+- **Per-page link previews.** Every route serves `index.html`, so a texted `/calendar` link previews with the site-wide card from [Social Image](#-social-image--the-card-people-see-when-the-site-is-texted). Giving each page its own title and image needs the HTML to differ per route — either prerendering the public pages at build time, or a Netlify Edge Function rewriting the tags per path. Worth it only if the board starts sharing deep links often enough to notice.
 
 - **Merge the public site and `/exec` into one logged-in experience.** Right now they're two hard-split shells (`PublicShell.svelte` / `ExecShell.svelte`, see [Routing Architecture](#routing-architecture)) with no auth anywhere — `/exec` is just unlisted (`robots.txt` + `noindex`), not access-controlled. The goal is a single nav where board members see both once "logged in." **This needs to be real auth, not just a cookie** — a client-side cookie alone provides no actual security, no stronger than the current obscurity.
 
@@ -804,8 +849,6 @@ Not built yet — noted here so the idea isn't lost, not because it's scheduled:
   Per [Whose Account? The PTA's, Not an Individual's](#whose-account-the-ptas-not-an-individuals), any real auth here should be tied to the PTA's own Google account/domain, not to any one officer, so it survives board handoff.
 
 - **Send email from the hub, via a Netlify Function.** Brevo's API key can never ship in a browser bundle, which is exactly why email is Python-tool-only today. A function holding the key server-side would let a "send the newsletter" button exist. Needs the PTA to create a Brevo account first.
-
-- **A real contact form,** using Netlify Forms — no code, no backend, works on a static page. Currently `/contact` just shows an email address.
 
 - **Upgrade Svelte 4 → 5 (and Vite 5 → 8).** These move together: `vite-plugin-svelte` ≥4 requires Svelte 5, and Vite ≥6 requires that plugin. Svelte 5 still compiles Svelte 4 syntax and ships a migration script (`npx sv migrate svelte-5`), so it can be incremental; `src/main.js` needs `mount()` instead of `new App()`. **The blocker to check first: `svelte-routing` has no Svelte 5 release** (latest is 2.13.0), and the whole [Routing Architecture](#routing-architecture) depends on it — if it doesn't work under Svelte 5, this becomes a router swap too. Take a `blam shots --viewport both` baseline before starting and diff the contact sheets after.
 
@@ -862,6 +905,10 @@ blam privacy        # scan the built site (blam preflight runs this too)
 
 It scans `dist/` — what Netlify actually publishes — for emails, phone numbers, and street addresses, and **fails** on anything not in `tools/privacy_allowlist.txt` with a written reason. Every allowlist entry must carry a justification; a test enforces that too, because an undocumented exception is how "we'll explain later" becomes permanent.
 
+It scans the **percent-decoded** text as well as the raw text. A URL carries an address as `roxelpta%40gmail.com`, which has no literal `@` for the email pattern to find — so an address inside a link used to scan completely clean. Findings are reported decoded, so one allowlist entry still covers both spellings.
+
+Nothing in the build trips this today: the calendar subscribe links encode the id in the browser at runtime, so `dist/` still holds the plain form. The hole was found while building those links and closed because the *next* encoded address is the one nobody would think to look for — a hardcoded `mailto`-style URL, a prefilled form link, an analytics parameter.
+
 It found three things on its first run that manual review had missed. Two were harmless placeholders. The third is a genuine one worth fixing: the Google Calendar is identified by `roxelpta@gmail.com`, which is therefore compiled into the bundle. It's the PTA's shared inbox rather than anyone's personal address, and the calendar is already public — but moving the events to a **secondary calendar** on the same account would give it an opaque id (`c_…@group.calendar.google.com`) and stop publishing the address at all. Tracked in [Before Real Launch](#before-real-launch).
 
 **Anything genuinely private needs real access control**, which needs server-side verification — see the `/exec` auth item in [Possible Future Enhancements](#possible-future-enhancements).
@@ -881,7 +928,8 @@ It found three things on its first run that manual review had missed. Two were h
 | A free tier changes, or a service is swapped | [Appendix: Technical Alternatives](#appendix-technical-alternatives-vendor-watch) — write the case up, then bump its `last-reviewed` marker |
 | Anything touches contact details or `stores.js` | Run `blam privacy`. If it fails, fix the source — allowlist only with a written reason ([Protecting Emails and Privacy](#protecting-emails-and-privacy)) |
 | A new third-party service is adopted | [Integration Policy — Need → Free Tool Map](#need--free-tool-map) |
-| A new `.env` variable is required | [Environment Variables](#environment-variables) |
+| A new `.env` variable is required | [Environment Variables](#environment-variables) — **and add it in Netlify → Site configuration → Environment variables**, or the deployed build silently ships without it |
+| Branding, the site name, or the mascot changes | Run `blam tools og` and commit `static/og-image.png` ([Social Image](#-social-image--the-card-people-see-when-the-site-is-texted)) · mascot geometry lives in `tools/lib/mascot.py` |
 | Deployment or hosting changes | [Publishing to Netlify](#publishing-to-netlify) |
 | Architecture decisions are made | [Integration Policy](#integration-policy--no-new-infrastructure-rule) · [Tech Stack](#tech-stack) |
 | A board position or contact changes | Update `src/lib/stores.js` (members array, serviceHistory) — not the README |
@@ -892,8 +940,8 @@ It found three things on its first run that manual review had missed. Two were h
 
 **Standing rule for Claude:** After completing any task that adds a tool, page, integration, or policy, check whether the README needs updating and do it in the same response. Do not leave the README stale.
 
-**Length budget:** Keep this file under ~2000 lines (`wc -l README.md`). It's ~890 lines as of this update. If a change would push it over, trim first — tighten prose, drop redundant examples, or move deep one-time-setup detail into a linked file under `docs/` with a short pointer left here — rather than let it grow unbounded. Every `blam` session checks this as its last step (see `.claude/skills/blam.md`).
+**Length budget:** Keep this file under ~2000 lines (`wc -l README.md`). It's ~945 lines as of this update. If a change would push it over, trim first — tighten prose, drop redundant examples, or move deep one-time-setup detail into a linked file under `docs/` with a short pointer left here — rather than let it grow unbounded. Every `blam` session checks this as its last step (see `.claude/skills/blam.md`).
 
 ---
 
-*Last updated: August 2026 (blam 1 — testing, screenshots, tool suite, `blam install` + natural-language commands, Netlify Functions policy, contact form + `blam privacy`, vendor-watch appendix) · Roxboro Elementary PTA, Cleveland Heights, OH · EIN 34-6559674*
+*Last updated: August 2026 (blam 2 — calendar subscribe links on `/calendar`, `blam tools qr` printable QR card with the tiger mascot, `blam tools og` + link-preview meta tags, shared mascot geometry, percent-decoding fix in `blam privacy`) · Roxboro Elementary PTA, Cleveland Heights, OH · EIN 34-6559674*

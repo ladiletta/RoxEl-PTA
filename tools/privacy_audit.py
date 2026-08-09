@@ -22,6 +22,7 @@ Nothing is allowlisted silently; every entry states why it's acceptable.
 import re
 import sys
 from pathlib import Path
+from urllib.parse import unquote
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -67,12 +68,33 @@ def load_allowlist(path: Path = ALLOWLIST_PATH) -> set[str]:
 
 
 def scan_text(text: str, allowed: set[str]) -> list[tuple[str, str]]:
-    """Return (label, value) for every disallowed match in `text`."""
-    findings = []
-    for label, pattern in PATTERNS:
-        for match in pattern.findall(text):
-            if match.lower() not in allowed:
-                findings.append((label, match))
+    """
+    Return (label, value) for every disallowed match in `text`.
+
+    Scans the percent-decoded text as well as the raw text. A URL carries an
+    address as `roxelpta%40gmail.com`, which the email pattern sails straight
+    past. Nothing in the build does that today — the calendar subscribe links
+    encode in the browser, not at build time — but a hardcoded link that did
+    would have shipped an address past a gate that reported all clear.
+
+    Reporting the *decoded* value is what lets an allowlist entry stay written
+    the way a human would write it.
+    """
+    variants = [text]
+    decoded = unquote(text)
+    if decoded != text:
+        variants.append(decoded)
+
+    findings: list[tuple[str, str]] = []
+    seen: set[tuple[str, str]] = set()
+    for source in variants:
+        for label, pattern in PATTERNS:
+            for match in pattern.findall(source):
+                finding = (label, match)
+                if match.lower() in allowed or finding in seen:
+                    continue
+                seen.add(finding)
+                findings.append(finding)
     return findings
 
 

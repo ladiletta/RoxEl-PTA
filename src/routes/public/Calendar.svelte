@@ -3,11 +3,31 @@
   import { events } from '$lib/stores.js'
   import { fetchGCalEvents } from '$lib/gcal.js'
   import { CATEGORIES, mergeEvents, upcomingEvents } from '$lib/events.js'
+  import { subscribeLinks } from '$lib/subscribe.js'
   import EventCard from '$lib/components/EventCard.svelte'
 
   let gcalEvents  = []
   let gcalLoading = false
   let filterCat   = 'All'
+
+  // Null when no calendar is configured — the whole block hides rather than
+  // offering links that go nowhere.
+  const links = subscribeLinks()
+
+  let copied = false
+  let copyTimer
+
+  async function copyFeed() {
+    try {
+      await navigator.clipboard.writeText(links.ics)
+      copied = true
+      clearTimeout(copyTimer)
+      copyTimer = setTimeout(() => (copied = false), 2000)
+    } catch {
+      // Clipboard access can be denied (insecure context, or the user said no).
+      // The other two buttons still work, so fail quietly rather than alarm.
+    }
+  }
 
   onMount(async () => {
     document.title = 'Calendar — Roxboro Elementary PTA'
@@ -50,6 +70,25 @@
   </div>
 {/if}
 
+{#if links}
+  <div class="card subscribe">
+    <div class="subscribe-copy">
+      <h2 class="section-title">Never miss an event</h2>
+      <p>
+        Subscribe once and every PTA event lands in your own calendar —
+        including the ones we add later.
+      </p>
+    </div>
+    <div class="subscribe-actions">
+      <a class="btn btn-teal" href={links.webcal}>Apple / Outlook</a>
+      <a class="btn btn-ghost" href={links.google} target="_blank" rel="noopener">Google Calendar</a>
+      <button class="btn btn-ghost" on:click={copyFeed}>
+        {copied ? 'Copied ✓' : 'Copy feed link'}
+      </button>
+    </div>
+  </div>
+{/if}
+
 <style>
   .filter-select {
     padding: 0.5rem 0.75rem;
@@ -60,4 +99,23 @@
     color: var(--color-text);
   }
   .event-list { display: flex; flex-direction: column; gap: .75rem; }
+
+  .subscribe {
+    margin-top: var(--space-lg);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-md);
+  }
+  .subscribe-copy { min-width: 0; }
+  .subscribe-copy .section-title { margin-bottom: 0.25rem; }
+  .subscribe-copy p {
+    margin: 0;
+    font-size: 0.875rem;
+    color: var(--color-text-muted);
+    max-width: 42ch;
+  }
+  /* Wraps to a stacked row on a phone rather than overflowing the card. */
+  .subscribe-actions { display: flex; flex-wrap: wrap; gap: var(--space-sm); }
 </style>
