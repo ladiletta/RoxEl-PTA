@@ -28,6 +28,7 @@ ROUTES = [
     ("calendar",       "/calendar"),
     ("volunteer",      "/volunteer"),
     ("dues",           "/dues"),
+    ("about",          "/about"),
     ("contact",        "/contact"),
     # /exec — board operations hub
     ("exec-dashboard", "/exec"),

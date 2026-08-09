@@ -479,15 +479,43 @@ export const events = persist('pta_events_2627', [
 // COMMITTEES — editable list with active/archived status
 // ──────────────────────────────────────────────
 export const committees = persist('pta_committees', [
-  { id: 1,  name: 'Executive Board',      active: true },
-  { id: 2,  name: 'Garden Club',          active: true },
-  { id: 3,  name: 'Diversity & Community',active: true },
-  { id: 4,  name: 'Fundraising',          active: true },
-  { id: 5,  name: 'Events',               active: true },
-  { id: 6,  name: 'Enrichment',           active: true },
-  { id: 7,  name: 'Teacher Support',      active: true },
-  { id: 8,  name: 'Communications',       active: true },
+  { id: 1,  name: 'Executive Board',      active: true,
+    description: 'The elected officers who run PTA business day to day. See Executive Board Roles above — join by running in the May elections.' },
+  { id: 2,  name: 'Garden Club',          active: true,
+    description: 'Maintains and grows the school garden, organizes planting days, and connects garden time to classroom learning.' },
+  { id: 3,  name: 'Diversity & Community',active: true,
+    description: 'Plans multicultural and inclusion-focused events and builds connections between Roxboro families and the wider community.' },
+  { id: 4,  name: 'Fundraising',          active: true,
+    description: 'Plans and runs the PTA’s major fundraisers — Read-a-Thon, Tiger 5K, and more — that fund enrichment, teacher support, and family events.' },
+  { id: 5,  name: 'Events',               active: true,
+    description: 'Organizes family and school-wide events like Multicultural Night and other on-campus gatherings, start to finish.' },
+  { id: 6,  name: 'Enrichment',           active: true,
+    description: 'Brings in assemblies, workshops, and after-school programs that supplement what happens in the classroom.' },
+  { id: 7,  name: 'Teacher Support',      active: true,
+    description: 'Coordinates teacher appreciation, classroom wish-list fulfillment, and staff support throughout the school year.' },
+  { id: 8,  name: 'Communications',       active: true,
+    description: 'Manages newsletters, social media, and the website/calendar so families always know what’s coming up.' },
 ])
+
+// ──────────────────────────────────────────────
+// OFFICER ROLES — the 7 bylaws-defined Executive Board positions.
+// Used by the public About page; committee names above are the standing
+// committees, kept separate from these elected offices.
+// ──────────────────────────────────────────────
+export const officerRoles = [
+  { role: 'President',
+    description: 'Presides at all meetings, serves as the PTA’s primary spokesperson, and coordinates the Executive Board. Ex-officio member of every committee except the Nominating Committee — bylaws bar a sitting President from serving on that one.' },
+  { role: 'Vice President',
+    description: 'Steps in for the President when needed and usually owns a specific portfolio (fundraising, programs, etc.). Bylaws allow up to two Vice Presidents.' },
+  { role: 'Recording Secretary',
+    description: 'Records and distributes minutes for every general membership and Governing Board meeting, and keeps the PTA’s official meeting record.' },
+  { role: 'Communications Secretary',
+    description: 'Owns PTA-wide communications — newsletters, flyers, website and social updates — so families always know what’s happening.' },
+  { role: 'Treasurer',
+    description: 'Manages the PTA’s bank accounts, tracks budget vs. actuals, and reports the financial status at every meeting.' },
+  { role: 'PTA Council Delegate',
+    description: 'Represents Roxboro at Cleveland Heights-University Heights (CHUH) Council PTA meetings and relays council-level updates back to the board.' },
+]
 
 // ──────────────────────────────────────────────
 // MEMBERS — board and committee directory

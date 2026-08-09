@@ -1,0 +1,109 @@
+#!/usr/bin/env zsh
+#
+# blam — preflight tool for the RoxEl PTA site.
+#
+# Runs checks, stands up local servers, and builds — everything a board
+# member needs to sanity-check or run the site WITHOUT an AI assistant.
+# See README.md → "Using blam (No AI Needed)" for plain-language instructions.
+#
+# "blam" is also the keyword that tells an AI assistant (Claude) to pick up
+# one incremental chunk of work from the README's open-tasks sections
+# ("Before Real Launch" / "Possible Future Enhancements") — see
+# .claude/skills/blam.md. This script is the tool that AI-driven session
+# runs under the hood; it's the same command either way.
+#
+# Usage:
+#   ./blam check       Type/markup check (svelte-check) — the closest thing
+#                       this project has to an automated test suite
+#   ./blam dev          Start the local dev server (http://localhost:5173)
+#   ./blam build        Production build → dist/
+#   ./blam preview       Build, then serve dist/ locally at :4173 — the
+#                        closest local match to what Netlify actually serves
+#   ./blam shots         Screenshot every route with Playwright (needs a
+#                        server already running — see below)
+#   ./blam preflight      check + build, no servers left running. The
+#                        "is this safe to push?" gate. Same as running
+#                        ./blam with no arguments.
+#   ./blam help           Show this message
+#
+set -euo pipefail
+
+SELF="${0:A}"
+SCRIPT_DIR="${SELF:h}"
+cd "$SCRIPT_DIR"
+
+# Node is managed via nvm, not installed globally — load it once per run.
+export NVM_DIR="$HOME/.nvm"
+if [ -s "$NVM_DIR/nvm.sh" ]; then
+  source "$NVM_DIR/nvm.sh"
+fi
+
+if ! command -v node >/dev/null 2>&1; then
+  echo "✗ node not found. Install via nvm (see README → First-Time Setup) or Homebrew." >&2
+  exit 1
+fi
+
+if [ ! -d node_modules ]; then
+  echo "→ node_modules missing, running npm install…"
+  npm install
+fi
+
+usage() {
+  sed -n '2,25p' "$SELF" | sed 's/^# \{0,1\}//'
+}
+
+cmd="${1:-preflight}"
+
+case "$cmd" in
+  check)
+    echo "🔎 Type/markup check (svelte-check)…"
+    npm run check
+    echo "✅ check passed."
+    ;;
+
+  dev)
+    echo "🚀 Dev server → http://localhost:5173 (Ctrl-C to stop)"
+    npm run dev
+    ;;
+
+  build)
+    echo "📦 Building production bundle → dist/"
+    npm run build
+    echo "✅ build passed. Output in dist/."
+    ;;
+
+  preview)
+    npm run build
+    echo "👀 Serving dist/ → http://localhost:4173 (Ctrl-C to stop)"
+    echo "   This is the closest local approximation of the real Netlify deploy."
+    npm run preview -- --port 4173
+    ;;
+
+  shots)
+    echo "📸 Screenshotting every route (a server must already be running — e.g. 'blam dev' or 'blam preview' in another terminal)…"
+    if [ -d venv ]; then
+      source venv/bin/activate
+    fi
+    shift || true
+    python tools/screenshot.py "$@"
+    ;;
+
+  preflight)
+    echo "🧪 blam preflight — check + build, no servers left running"
+    npm run check
+    npm run build
+    echo ""
+    echo "✅ blam preflight passed. Safe to 'git push' (Netlify auto-deploys main)."
+    ;;
+
+  help|-h|--help)
+    usage
+    ;;
+
+  *)
+    echo "Unknown command: $cmd" >&2
+    echo "" >&2
+    usage >&2
+    exit 1
+    ;;
+esac

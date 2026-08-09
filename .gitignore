@@ -35,8 +35,9 @@ npm-debug.log*
 # Local docs (sync'd to Drive; don't double-commit large files)
 docs/uploads/
 
-# Claude Code local settings
-.claude/
+# Claude Code local settings (project skills in .claude/skills/ ARE tracked —
+# only machine-local permission overrides are excluded)
+.claude/settings.local.json
 
 # Source documents & working data (sensitive: budget PDFs, tax cert, minutes)
 archive/

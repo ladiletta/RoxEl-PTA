@@ -3,9 +3,9 @@
 > A public-facing PTA website (calendar, volunteering, dues, contact) **and** a browser-based board operations suite — one static site, two audiences, no backend.
 
 **Three audiences, one README:**
-- 📱 **Not-so-techy PTA admin?** Read [Using the Site](#using-the-site) and [Using the Python Tools](#using-the-python-tools).
+- 📱 **Not-so-techy PTA admin?** Read [Using the Site](#using-the-site), [Using the Python Tools](#using-the-python-tools), and [Using blam (No AI Needed)](#using-blam-no-ai-needed) — that last one runs/checks the site with one command, no AI assistant required.
 - 💻 **Developer / tech lead?** Start at [Tech Stack](#tech-stack) then [First-Time Setup](#first-time-setup).
-- 🤖 **Claude (AI assistant)?** Read the [Integration Policy](#integration-policy--no-database-rule) before proposing any new feature. Keep this README current as the authoritative prompt reference for the project — update it whenever the architecture, tools, policies, or integrations change. There's also a project skill at `.claude/skills/run.md` covering how to launch/build/screenshot-verify the site — keep it in sync with `tools/screenshot.py`'s route list.
+- 🤖 **Claude (AI assistant)?** Read the [Integration Policy](#integration-policy--no-database-rule) before proposing any new feature. Keep this README current as the authoritative prompt reference for the project — update it whenever the architecture, tools, policies, or integrations change, and keep it under ~2000 lines (see [Keeping This README Current](#keeping-this-readme-current)). There's a project skill at `.claude/skills/run.md` covering how to launch/build/screenshot-verify the site — keep it in sync with `tools/screenshot.py`'s route list. There's also `.claude/skills/blam.md` — when a message says "blam" or `/blam`, pick one scoped item off the open-tasks backlog ([Before Real Launch](#before-real-launch) / [Possible Future Enhancements](#possible-future-enhancements)), implement it, and close out per that skill's instructions.
 
 The full executive transition guide (roles, programs, annual calendar, handoff checklist) lives inside the app at **`/exec/guide`** — it pulls live data from the hub so it always reflects the current board and open projects.
 
@@ -18,7 +18,7 @@ This is one Vite build serving two audiences at different paths — see [Routing
 | | **Public site** (`/`) | **`/exec`** (board hub) |
 |---|---|---|
 | Audience | Families, prospective volunteers | Board members |
-| Content | Home, Calendar, Volunteer, Pay Dues, Contact/Help | Dashboard, Projects, Events, Documents, Budget, Members, Ops Guide |
+| Content | Home, Calendar, Volunteer, Pay Dues, About, Contact/Help | Dashboard, Projects, Events, Documents, Budget, Members, Ops Guide |
 | Data | Same `stores.js` + live Google Calendar sync, read-only presentation | Full CRUD (localStorage) |
 | Access | Linked from nowhere *but* public — no auth exists anywhere in this app | Not linked from public nav; `robots.txt` + `noindex` keep it out of search engines. **This is obscurity, not security** — don't put anything in `/exec` you wouldn't want a guessed URL to expose. |
 | Brand | CHUH Tigers black/gold + navy accent (see [Design System](#design-system)) | Same shell/brand; internal data-viz badge colors (category/status pills) are intentionally left as the original Atlassian-style palette for scanability |
@@ -39,6 +39,16 @@ When a workflow need arises (sign-ups, mailings, surveys, payments, scheduling),
 1. **Find the free SaaS tool** that already solves it
 2. **Connect to it via API** using a Python tool, or embed/link it in the hub
 3. **Never build what a free platform already does**
+
+### Whose Account? The PTA's, Not an Individual's
+
+**Standing order:** wherever a free API/SaaS integration is possible, use the **PTA's own Gmail/Google Workspace account** — never a board member's personal account — for credentials, OAuth consent, and data ownership (calendars, Drive folders, Sheets, Forms).
+
+This makes the hub portable across board turnover (next year's board can't manage what they don't own) and replicable for other PTAs/organizations who want to reuse this pattern. It's the same free-SaaS-over-custom-infra instinct as the no-database rule above, applied one level deeper: free SaaS *under the org's own identity*, not an individual's.
+
+- Google Calendar sync, Drive integration, and any future Sheets/Forms integration → PTA account, not personal
+- Setup instructions in this README are written as "signed in as the PTA Gmail" for this reason — keep new instructions consistent
+- If a future login/auth feature is ever built (see [Possible Future Enhancements](#possible-future-enhancements)), it should also be gated to the PTA's Google account/domain, not an individual's
 
 ### Need → Free Tool Map
 
@@ -150,6 +160,7 @@ The shared `Sidebar.svelte` (`src/lib/components/Sidebar.svelte`) collapses to a
 | 📅 **Calendar** | Every upcoming event, filterable by category. Syncs live from the PTA Google Calendar (🗓 GCal badge). |
 | 🙋 **Volunteer** | Open volunteer roles (auto-pulled from projects with no lead assigned yet), active committees, and a link to SignUpGenius |
 | 💳 **Pay Dues** | Why dues matter + a payment link — **currently a placeholder**, see the TODO comment in `src/routes/public/Dues.svelte` |
+| ℹ️ **About** | Mission blurb (placeholder — see [Before Real Launch](#before-real-launch)), the Executive Board officer roles (one Vice President card covers the bylaws' "up to two VPs") with current holder pulled live from `members.js`, and every active committee with a description, current lead (if any), and a "Get Involved" mailto CTA. Committee descriptions live on the `committees` objects in `stores.js`; officer descriptions are the separate `officerRoles` export — edit either there. |
 | ✉️ **Contact / Help** | Executive Board names/roles + the general inbox (`ptaContact.generalEmail` in `stores.js`) — no personal emails are shown publicly |
 
 ### `/exec` — for the board
@@ -225,6 +236,44 @@ Export from GiveBacks: Login → Fundraiser → Reports → Download CSV.
 python tools/roster_import.py --input data/members.xlsx --output data/members_clean.csv
 python tools/roster_import.py --input data/members.csv  --output data/members_clean.csv --dry-run
 ```
+
+---
+
+## Using blam (No AI Needed)
+
+`blam` is one command in the project folder that runs, checks, and builds the
+site — for whoever's on the board when no AI assistant is around to ask.
+It's a plain script (Terminal only, no coding required beyond typing the
+command) that lives at the top of the project folder.
+
+**One-time setup** — same as [First-Time Setup](#first-time-setup) below;
+`blam` uses the same `npm install` this project already needs.
+
+**Every time, open Terminal and:**
+```bash
+cd ~/Projects/PTA
+./blam <command>
+```
+
+| Command | What it does | When to use it |
+|---|---|---|
+| `./blam dev` | Starts the site at `http://localhost:5173` and keeps running until you press Ctrl-C | Preview a change on your own computer |
+| `./blam preview` | Builds the site the same way Netlify does, then serves it at `http://localhost:4173` | Double-check something *before* it goes live — closest match to the real site |
+| `./blam check` | Scans the code for errors without starting anything | Quick sanity check after any edit |
+| `./blam build` | Builds the production version into a `dist/` folder | Rarely needed by hand — Netlify does this automatically on `git push` |
+| `./blam preflight` | Runs `check` then `build`, no server left running | The "is this safe to push?" gate. Just run `./blam` with nothing after it — same thing |
+| `./blam shots` | Takes a screenshot of every page (needs `./blam dev` or `./blam preview` running in another Terminal tab first) | Confirm every page still looks right after a change |
+| `./blam help` | Prints this list | Forgot a command |
+
+If something fails, `blam` prints an error and stops — it won't leave the
+site half-built. Copy the error text and either fix it yourself (developers:
+see [First-Time Setup](#first-time-setup)) or hand it to an AI assistant.
+
+**For AI assistants:** `blam` is also a keyword — see `.claude/skills/blam.md`.
+Saying "blam" asks Claude to pick one item off the open-tasks backlog
+([Before Real Launch](#before-real-launch) / [Possible Future Enhancements](#possible-future-enhancements)),
+implement it, verify it with this same script, and update this README before
+finishing.
 
 ---
 
@@ -374,10 +423,12 @@ Only needed if you want to use `drive_sync.py`. Not required for the calendar sy
 ```
 PTA/
 ├── README.md                 ← You are here
+├── blam                      ← Preflight script: test/serve/build with no AI needed — see "Using blam"
 ├── netlify.toml              ← Build settings + SPA redirect (see Routing Architecture)
 ├── .env.example              ← Environment variable template
 │
 ├── .claude/skills/run.md     ← Project skill: how to launch/build/screenshot-verify
+├── .claude/skills/blam.md    ← Project skill: pick one backlog item off the README and implement it
 │
 ├── src/
 │   ├── App.svelte            ← Thin top-level router: /exec/* → ExecShell, /* → PublicShell
@@ -385,7 +436,7 @@ PTA/
 │   ├── PublicShell.svelte    ← Public site shell (sidebar + nested Router basepath="/")
 │   ├── main.js               ← Entry point
 │   ├── lib/
-│   │   ├── stores.js         ← All data (projects, events, docs, members, committees, budget, ptaContact)
+│   │   ├── stores.js         ← All data (projects, events, docs, members, committees, budget, ptaContact, officerRoles)
 │   │   ├── gcal.js           ← Google Calendar live-sync (read-only, public calendar)
 │   │   ├── events.js         ← Shared event helpers (merge, filter, format) — used by both sides
 │   │   ├── members.js        ← Shared member helpers (grouping, avatar initials) — used by both sides
@@ -400,6 +451,7 @@ PTA/
 │   │   └── public/            ← Public site pages
 │   │       ├── Home.svelte, Calendar.svelte, Volunteer.svelte
 │   │       ├── Dues.svelte    ← Payment link is a placeholder — see the TODO comment
+│   │       ├── About.svelte   ← Mission (placeholder copy), officer roles, committees + "Get Involved"
 │   │       └── Contact.svelte
 │   └── styles/
 │       └── app.css            ← Brand tokens (black/gold/navy) + shared component classes
@@ -508,12 +560,19 @@ A few things were deliberately built as clearly-marked placeholders rather than 
 | Dues payment button is disabled | `src/routes/public/Dues.svelte` | Pick a platform (GiveBacks, Ohio PTA MemberHub, etc.), then swap in a real link |
 | General contact inbox is `roxelpta@gmail.com` | `ptaContact` in `src/lib/stores.js` | Replace once the board sets up (or confirms) a real shared inbox |
 | Officer personal emails aren't shown publicly | `src/routes/public/Contact.svelte` | Intentional — see [Public Site vs. /exec](#public-site-vs-exec). Change only with the board's agreement on what to expose |
+| About page mission/history blurb is placeholder copy | `src/routes/public/About.svelte` | Board should review and replace with the PTA's actual mission statement/history; clearly flagged with a TODO comment and an on-page note, same pattern as the Dues placeholder |
 
 ## Possible Future Enhancements
 
 Not built yet — noted here so the idea isn't lost, not because it's scheduled:
 
 - **iCal feed + QR code for "add all events to your calendar."** The PTA's Google Calendar is already public, and Google publishes a free `.ics` feed for any public calendar (`https://calendar.google.com/calendar/ical/<calendar-id>/public/basic.ics`) — pointing a QR code at that URL gets one-scan calendar subscription with zero new infrastructure, consistent with the [no-database rule](#integration-policy--no-database-rule). Only worth building custom `.ics` generation if hub-only (non-GCal) events need to be included too.
+
+- **Merge the public site and `/exec` into one logged-in experience.** Right now they're two hard-split shells (`PublicShell.svelte` / `ExecShell.svelte`, see [Routing Architecture](#routing-architecture)) with no auth anywhere — `/exec` is just unlisted (`robots.txt` + `noindex`), not access-controlled. The goal is a single nav where board members see both once "logged in." **This needs to be real auth, not just a cookie** — a client-side cookie alone provides no actual security on a static site with no backend, no stronger than the current obscurity. Two options that keep the no-backend constraint:
+  - Google Sign-In (Google Identity Services), restricted to the PTA's Google Workspace domain
+  - Netlify Identity (free tier)
+
+  Per [Whose Account? The PTA's, Not an Individual's](#whose-account-the-ptas-not-an-individuals), any real auth here should be tied to the PTA's own Google account/domain, not to any one officer, so it survives board handoff.
 
 ---
 
@@ -530,10 +589,15 @@ Not built yet — noted here so the idea isn't lost, not because it's scheduled:
 | Deployment or hosting changes | [Publishing to Netlify](#publishing-to-netlify) |
 | Architecture decisions are made | [Integration Policy](#integration-policy--no-database-rule) · [Tech Stack](#tech-stack) |
 | A board position or contact changes | Update `src/lib/stores.js` (members array, serviceHistory) — not the README |
-| A committee is added, renamed, or archived | Use the **⚙ Committees** panel in the Members page — persisted in localStorage (`pta_committees`) |
+| A committee is added, renamed, or archived | Use the **⚙ Committees** panel in the Members page — persisted in localStorage (`pta_committees`). New committees get a blank `description`; add one in `stores.js` so the public About page (see [Using the Site](#using-the-site)) doesn't show an empty card |
+| An officer role's duties change | Edit the `officerRoles` array in `src/lib/stores.js` — powers the About page's Executive Board section |
+| A new `blam` command is added | [Using blam (No AI Needed)](#using-blam-no-ai-needed) command table, and the usage comment at the top of the `blam` script itself |
+| A backlog item gets resolved (a `blam` session, or otherwise) | Update or remove its row/bullet in [Before Real Launch](#before-real-launch) or [Possible Future Enhancements](#possible-future-enhancements) — don't let a finished item linger in the backlog |
 
 **Standing rule for Claude:** After completing any task that adds a tool, page, integration, or policy, check whether the README needs updating and do it in the same response. Do not leave the README stale.
 
+**Length budget:** Keep this file under ~2000 lines (`wc -l README.md`). It's ~600 lines as of this update. If a change would push it over, trim first — tighten prose, drop redundant examples, or move deep one-time-setup detail into a linked file under `docs/` with a short pointer left here — rather than let it grow unbounded. Every `blam` session checks this as its last step (see `.claude/skills/blam.md`).
+
 ---
 
-*Last updated: July 2026 · Roxboro Elementary PTA, Cleveland Heights, OH · EIN 34-6559674*
+*Last updated: August 2026 · Roxboro Elementary PTA, Cleveland Heights, OH · EIN 34-6559674*
